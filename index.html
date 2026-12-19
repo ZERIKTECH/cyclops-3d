@@ -1,0 +1,3818 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#020b14">
+<title>СУБНАВТИКА: ЦИКЛОП 3D — ДОСТАВКА ГРУЗОВ</title>
+<style>
+  :root {
+    --cyan: #22d3ee;
+    --cyan-glow: rgba(34, 211, 238, 0.45);
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --green: #22c55e;
+    --bg-panel: rgba(5, 18, 32, 0.86);
+    --border: rgba(34, 211, 238, 0.35);
+  }
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #020b14;
+    color: #e2f5ff;
+    font-family: 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
+    touch-action: none;
+  }
+
+  /* 3D Canvas Layer */
+  #canvas-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    background: radial-gradient(circle at 50% 45%, #072236 0%, #020a12 100%);
+  }
+  #canvas-wrap canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+  }
+
+  /* Visual FX Overlays (never block clicks) */
+  #fx-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  #damage-vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle, transparent 48%, rgba(239, 68, 68, 0.72) 100%);
+    opacity: 0;
+    transition: opacity 0.14s ease-out;
+  }
+  #boost-vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle, transparent 58%, rgba(34, 211, 238, 0.36) 100%);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  #alert-vignette {
+    position: absolute;
+    inset: 0;
+    box-shadow: inset 0 0 85px rgba(239, 68, 68, 0.65);
+    opacity: 0;
+    transition: opacity 0.25s;
+  }
+  #wiper-blade {
+    position: absolute;
+    left: -12%;
+    top: -10%;
+    width: 24px;
+    height: 125%;
+    background: linear-gradient(90deg, #0f172a, #64748b 45%, #22d3ee 55%, #0f172a);
+    box-shadow: 0 0 24px rgba(34, 211, 238, 0.85);
+    transform: rotate(8deg);
+    opacity: 0;
+    pointer-events: none;
+  }
+  #wiper-blade.sweep {
+    animation: wiperSweep 0.65s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+  @keyframes wiperSweep {
+    0% { left: -12%; opacity: 1; }
+    50% { left: 106%; opacity: 1; }
+    100% { left: -12%; opacity: 0; }
+  }
+
+  /* Full-Screen Algae Layer */
+  #algae-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    display: none;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .algae-leaf {
+    position: absolute;
+    pointer-events: auto;
+    cursor: grab;
+    filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.65));
+    transition: transform 0.22s ease-out, opacity 0.22s ease-out;
+    will-change: transform, opacity;
+  }
+  .algae-leaf.wiped {
+    opacity: 0 !important;
+    transform: translateY(110px) scale(0.55) rotate(40deg) !important;
+    pointer-events: none !important;
+  }
+
+  /* Crosshair & Auto-Aim Lock */
+  #crosshair {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 35;
+    pointer-events: none;
+    width: 44px;
+    height: 44px;
+    display: none;
+  }
+  #crosshair.turret-mode {
+    width: 66px;
+    height: 66px;
+  }
+  #lock-box {
+    position: fixed;
+    z-index: 36;
+    pointer-events: none;
+    display: none;
+    width: 68px;
+    height: 68px;
+    transform: translate(-50%, -50%);
+  }
+  .lock-diamond {
+    width: 100%;
+    height: 100%;
+    border: 2.5px solid #22c55e;
+    box-shadow: 0 0 14px rgba(34, 197, 94, 0.85), inset 0 0 10px rgba(34, 197, 94, 0.35);
+    transform: rotate(45deg);
+    animation: lockPulse 0.6s infinite alternate;
+  }
+  .lock-label {
+    position: absolute;
+    top: -18px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    color: #4ade80;
+    text-shadow: 0 0 8px #000;
+    white-space: nowrap;
+  }
+  @keyframes lockPulse {
+    from { transform: rotate(45deg) scale(0.92); }
+    to { transform: rotate(45deg) scale(1.06); }
+  }
+
+  /* In-Game HUD Layer */
+  #hud {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: none;
+    pointer-events: none;
+  }
+  .hud-interactive {
+    pointer-events: auto;
+  }
+
+  /* Top Bar */
+  #hud-top {
+    position: absolute;
+    top: max(8px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    right: max(12px, env(safe-area-inset-right));
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  .hud-pill {
+    background: var(--bg-panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 6px 11px;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .stat-col {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+  }
+  .stat-lbl {
+    font-size: 9px;
+    font-weight: 700;
+    color: #7dd3fc;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+  }
+  .stat-val {
+    font-size: 13px;
+    font-weight: 800;
+    color: #ffffff;
+    white-space: nowrap;
+  }
+  .mini-bar-wrap {
+    width: 68px;
+    height: 7px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(125, 211, 252, 0.35);
+    border-radius: 6px;
+    overflow: hidden;
+    margin-top: 3px;
+  }
+  .mini-bar-fill {
+    height: 100%;
+    width: 100%;
+    transition: width 0.15s linear;
+  }
+  #fuel-bar-fill {
+    background: linear-gradient(90deg, #ef4444, #f59e0b 45%, #22c55e);
+  }
+  #turbo-bar-fill {
+    background: linear-gradient(90deg, #0ea5e9, #38bdf8);
+  }
+
+  /* Route Progress Center */
+  #route-panel {
+    flex-direction: column;
+    gap: 4px;
+    min-width: 168px;
+    max-width: 240px;
+    text-align: center;
+    padding: 6px 12px;
+  }
+  #route-title {
+    font-size: 10px;
+    font-weight: 800;
+    color: #bae6fd;
+    letter-spacing: 0.6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #route-bar-wrap {
+    position: relative;
+    width: 100%;
+    height: 8px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  #route-bar-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #06b6d4, #22c55e);
+  }
+  #route-mid-mark {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: #f59e0b;
+    box-shadow: 0 0 6px #f59e0b;
+  }
+  #route-dist {
+    font-size: 11px;
+    font-weight: 800;
+    color: #ffffff;
+  }
+
+  /* Hull 3-Compartment Indicator */
+  .sub-diagram {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .sub-seg {
+    height: 14px;
+    background: #22c55e;
+    transition: background 0.2s;
+  }
+  #seg-bow { width: 16px; border-radius: 3px 10px 10px 3px; }
+  #seg-hull { width: 22px; border-radius: 3px; }
+  #seg-eng { width: 14px; border-radius: 6px 3px 3px 6px; }
+
+  .hud-icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg-panel);
+    color: #e0f2fe;
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+  }
+  .hud-icon-btn:active { transform: scale(0.92); }
+
+  /* Center Banners & Toast */
+  #banner-stack {
+    position: absolute;
+    top: 66px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: min(92vw, 460px);
+    pointer-events: none;
+  }
+  .alert-banner {
+    display: none;
+    padding: 7px 14px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-align: center;
+    backdrop-filter: blur(8px);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  }
+  #parasite-banner {
+    background: rgba(127, 29, 29, 0.9);
+    border: 1.5px solid #f87171;
+    color: #fef2f2;
+    animation: pulseBorder 0.8s infinite alternate;
+  }
+  #status-banner {
+    background: rgba(6, 78, 59, 0.88);
+    border: 1.5px solid #34d399;
+    color: #ecfdf5;
+  }
+  #toast-banner {
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid #38bdf8;
+    color: #e0f2fe;
+    font-size: 11px;
+  }
+  @keyframes pulseBorder {
+    from { box-shadow: 0 0 8px rgba(239, 68, 68, 0.5); }
+    to { box-shadow: 0 0 22px rgba(239, 68, 68, 0.95); }
+  }
+
+  /* Turret Direction Quick Bar */
+  #turret-bar {
+    position: absolute;
+    bottom: 130px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: none;
+    gap: 8px;
+    background: rgba(5, 18, 32, 0.85);
+    border: 1px solid rgba(248, 113, 113, 0.55);
+    border-radius: 14px;
+    padding: 5px 8px;
+    backdrop-filter: blur(8px);
+  }
+  .dir-btn {
+    background: rgba(30, 41, 59, 0.9);
+    color: #f8fafc;
+    border: 1px solid rgba(148, 163, 184, 0.45);
+    border-radius: 9px;
+    padding: 6px 12px;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .dir-btn.active {
+    background: rgba(239, 68, 68, 0.35);
+    border-color: #f87171;
+    color: #fff;
+  }
+
+  /* Virtual Joystick */
+  #joy-zone {
+    position: absolute;
+    left: max(18px, env(safe-area-inset-left));
+    bottom: max(18px, env(safe-area-inset-bottom));
+    width: 126px;
+    height: 126px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(14, 165, 233, 0.14), rgba(6, 24, 42, 0.6));
+    border: 2px solid rgba(56, 189, 248, 0.55);
+    box-shadow: 0 0 20px rgba(14, 165, 233, 0.25);
+    touch-action: none;
+  }
+  #joy-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 50px;
+    height: 50px;
+    margin-left: -25px;
+    margin-top: -25px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #e0f2fe, #38bdf8 55%, #0284c7 100%);
+    border: 2px solid #ffffff;
+    box-shadow: 0 0 16px rgba(56, 189, 248, 0.85);
+    pointer-events: none;
+  }
+
+  /* Sonar Radar */
+  #sonar-wrap {
+    position: absolute;
+    left: 50%;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    pointer-events: none;
+  }
+  #sonar-canvas {
+    width: 102px;
+    height: 102px;
+    border-radius: 50%;
+    background: rgba(2, 16, 28, 0.82);
+    border: 1.5px solid rgba(34, 211, 238, 0.55);
+    box-shadow: 0 0 18px rgba(34, 211, 238, 0.25);
+  }
+  #sonar-lbl {
+    font-size: 9px;
+    font-weight: 800;
+    color: #7dd3fc;
+    letter-spacing: 1px;
+  }
+
+  /* Right Action Controls */
+  #hud-actions {
+    position: absolute;
+    right: max(14px, env(safe-area-inset-right));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    gap: 8px;
+    align-items: end;
+  }
+  .act-btn {
+    min-width: 96px;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    border: 1.5px solid rgba(56, 189, 248, 0.55);
+    background: rgba(7, 25, 44, 0.88);
+    color: #e0f2fe;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(6px);
+  }
+  .act-btn:active { transform: scale(0.94); }
+  .act-btn.on {
+    background: linear-gradient(135deg, #0284c7, #22d3ee);
+    color: #02131f;
+    border-color: #bae6fd;
+    box-shadow: 0 0 16px rgba(34, 211, 238, 0.65);
+  }
+  .act-btn.danger {
+    border-color: #f87171;
+    background: rgba(127, 29, 29, 0.82);
+    color: #fee2e2;
+  }
+  .act-btn.danger.on {
+    background: linear-gradient(135deg, #dc2626, #f97316);
+    color: #fff;
+    box-shadow: 0 0 18px rgba(239, 68, 68, 0.75);
+  }
+  .act-btn.amber {
+    border-color: #fbbf24;
+    background: rgba(92, 56, 8, 0.85);
+    color: #fef3c7;
+  }
+  .act-btn.amber.on {
+    background: linear-gradient(135deg, #d97706, #fbbf24);
+    color: #1c1002;
+  }
+  .act-btn.green {
+    border-color: #4ade80;
+    background: rgba(6, 78, 59, 0.88);
+    color: #d1fae5;
+  }
+  #btn-fire {
+    display: none;
+    grid-column: span 2;
+    height: 52px;
+    font-size: 14px;
+    background: linear-gradient(135deg, #b91c1c, #ef4444);
+    border-color: #fca5a5;
+    color: #fff;
+    box-shadow: 0 0 22px rgba(239, 68, 68, 0.65);
+  }
+  #btn-wiper {
+    display: none;
+    grid-column: span 2;
+    background: linear-gradient(135deg, #059669, #10b981);
+    border-color: #6ee7b7;
+    color: #022c22;
+    animation: pulseWiper 0.9s infinite alternate;
+  }
+  @keyframes pulseWiper {
+    from { box-shadow: 0 0 10px rgba(16, 185, 129, 0.5); }
+    to { box-shadow: 0 0 22px rgba(16, 185, 129, 0.95); }
+  }
+
+  /* Modal Layer (Abandoned Station Prompt & Service Terminal) */
+  #modal-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(2, 10, 18, 0.62);
+    backdrop-filter: blur(4px);
+    padding: 16px;
+  }
+  .modal-card {
+    width: min(92vw, 440px);
+    background: linear-gradient(180deg, rgba(8, 25, 42, 0.96), rgba(4, 14, 26, 0.98));
+    border: 1.5px solid rgba(245, 158, 11, 0.7);
+    border-radius: 18px;
+    padding: 18px 20px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.75);
+    text-align: center;
+  }
+  .modal-card h2 {
+    margin: 0 0 8px;
+    font-size: 17px;
+    color: #fbbf24;
+    letter-spacing: 0.6px;
+  }
+  .modal-card p {
+    margin: 0 0 14px;
+    font-size: 12.5px;
+    color: #cbd5e1;
+    line-height: 1.45;
+  }
+  .modal-btns {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .svc-progress-wrap {
+    display: none;
+    margin: 10px 0 12px;
+    text-align: left;
+  }
+  .svc-progress-bar {
+    height: 10px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid #38bdf8;
+    border-radius: 8px;
+    overflow: hidden;
+    margin-top: 5px;
+  }
+  .svc-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #0ea5e9, #22c55e);
+  }
+
+  /* Overlay Screens (Main Menu, Shop, Pause, Victory, Game Over) */
+  .screen-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 500;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    background: radial-gradient(circle at 50% 35%, rgba(6, 26, 46, 0.65), rgba(2, 8, 16, 0.92));
+    backdrop-filter: blur(5px);
+    overflow-y: auto;
+  }
+  .screen-overlay.open {
+    display: flex;
+  }
+  .panel {
+    width: min(95vw, 820px);
+    max-height: 94vh;
+    overflow-y: auto;
+    background: linear-gradient(180deg, rgba(7, 22, 38, 0.95), rgba(3, 12, 22, 0.97));
+    border: 1.5px solid rgba(34, 211, 238, 0.45);
+    border-radius: 20px;
+    padding: 16px 20px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(125, 211, 252, 0.25);
+  }
+  .panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid rgba(56, 189, 248, 0.25);
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+  .game-title {
+    margin: 0;
+    font-size: clamp(16px, 2.6vw, 22px);
+    font-weight: 900;
+    color: #38bdf8;
+    letter-spacing: 0.8px;
+    text-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
+  }
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .credits-badge {
+    padding: 6px 13px;
+    border-radius: 999px;
+    background: rgba(120, 53, 15, 0.45);
+    border: 1.5px solid #fbbf24;
+    color: #fde68a;
+    font-size: 13px;
+    font-weight: 800;
+  }
+  .sec-label {
+    font-size: 11px;
+    font-weight: 800;
+    color: #7dd3fc;
+    letter-spacing: 0.8px;
+    margin: 8px 0 6px;
+    text-transform: uppercase;
+  }
+  .grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .grid-shop {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+    margin: 10px 0 14px;
+  }
+  .choice-card {
+    background: rgba(12, 34, 56, 0.82);
+    border: 1.5px solid rgba(56, 189, 248, 0.3);
+    border-radius: 13px;
+    padding: 9px 10px;
+    cursor: pointer;
+    transition: transform 0.12s, border-color 0.15s, background 0.15s;
+    text-align: left;
+    position: relative;
+  }
+  .choice-card:hover:not(.locked) {
+    border-color: #38bdf8;
+    background: rgba(14, 48, 78, 0.92);
+  }
+  .choice-card.selected {
+    border-color: #22d3ee;
+    background: linear-gradient(160deg, rgba(14, 116, 144, 0.48), rgba(8, 35, 58, 0.95));
+    box-shadow: 0 0 16px rgba(34, 211, 238, 0.35);
+  }
+  .choice-card.locked {
+    opacity: 0.45;
+    cursor: not-allowed;
+    border-color: rgba(148, 163, 184, 0.25);
+  }
+  .choice-card.done::after {
+    content: '✓';
+    position: absolute;
+    top: 7px;
+    right: 9px;
+    color: #4ade80;
+    font-weight: 900;
+    font-size: 13px;
+  }
+  .card-top {
+    font-size: 13px;
+    font-weight: 800;
+    color: #f8fafc;
+    margin-bottom: 3px;
+  }
+  .card-sub {
+    font-size: 10.5px;
+    color: #94a3b8;
+    line-height: 1.3;
+  }
+  .card-tag {
+    display: inline-block;
+    margin-top: 5px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-size: 9.5px;
+    font-weight: 800;
+    background: rgba(245, 158, 11, 0.2);
+    color: #fcd34d;
+    border: 1px solid rgba(245, 158, 11, 0.4);
+  }
+  .panel-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    border-top: 1px solid rgba(56, 189, 248, 0.22);
+    padding-top: 12px;
+    flex-wrap: wrap;
+  }
+  #selected-summary {
+    font-size: 12px;
+    color: #bae6fd;
+    font-weight: 700;
+  }
+  .btn-primary {
+    padding: 10px 22px;
+    border-radius: 999px;
+    border: none;
+    background: linear-gradient(135deg, #0284c7, #22d3ee);
+    color: #02131f;
+    font-size: 13.5px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+    cursor: pointer;
+    box-shadow: 0 0 22px rgba(34, 211, 238, 0.5);
+  }
+  .btn-primary:active { transform: scale(0.95); }
+  .btn-amber {
+    padding: 9px 16px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, #f59e0b, #fbbf24);
+    color: #1c1002;
+    font-size: 12.5px;
+    font-weight: 900;
+    cursor: pointer;
+    box-shadow: 0 0 16px rgba(245, 158, 11, 0.45);
+  }
+  .btn-amber:active { transform: scale(0.95); }
+  .btn-secondary {
+    padding: 9px 16px;
+    border-radius: 12px;
+    border: 1px solid rgba(148, 163, 184, 0.45);
+    background: rgba(30, 41, 59, 0.85);
+    color: #e2e8f0;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .btn-secondary:active { transform: scale(0.95); }
+  .btn-green {
+    padding: 10px 18px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, #16a34a, #4ade80);
+    color: #022c22;
+    font-size: 12.5px;
+    font-weight: 900;
+    cursor: pointer;
+  }
+
+  /* Shop Cards */
+  .shop-card {
+    background: rgba(10, 30, 50, 0.88);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    border-radius: 14px;
+    padding: 11px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .lvl-dots {
+    display: flex;
+    gap: 5px;
+    margin-top: 4px;
+  }
+  .lvl-dot {
+    width: 18px;
+    height: 6px;
+    border-radius: 4px;
+    background: rgba(148, 163, 184, 0.25);
+  }
+  .lvl-dot.on {
+    background: #22d3ee;
+    box-shadow: 0 0 8px rgba(34, 211, 238, 0.8);
+  }
+
+  /* Compact Phone Landscape Adjustments */
+  @media (max-height: 460px) {
+    .panel { padding: 10px 14px; }
+    .panel-header { padding-bottom: 6px; margin-bottom: 6px; }
+    .choice-card { padding: 6px 8px; }
+    .card-top { font-size: 11.5px; }
+    .card-sub { font-size: 9.5px; }
+    #joy-zone { width: 106px; height: 106px; }
+    #joy-knob { width: 42px; height: 42px; margin-left: -21px; margin-top: -21px; }
+    #sonar-canvas { width: 84px; height: 84px; }
+    .act-btn { min-width: 86px; height: 38px; font-size: 10.5px; }
+    #hud-top { top: 6px; }
+    .hud-pill { padding: 4px 8px; gap: 7px; }
+  }
+  @media (max-width: 680px) {
+    .grid-4 { grid-template-columns: repeat(2, 1fr); }
+    .grid-3 { grid-template-columns: 1fr; }
+    #route-panel { min-width: 132px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-wrap"></div>
+
+<div id="fx-layer">
+  <div id="damage-vignette"></div>
+  <div id="boost-vignette"></div>
+  <div id="alert-vignette"></div>
+  <div id="wiper-blade"></div>
+</div>
+
+<div id="algae-layer"></div>
+
+<!-- Reticle -->
+<svg id="crosshair" viewBox="0 0 64 64" fill="none">
+  <circle cx="32" cy="32" r="14" stroke="#38bdf8" stroke-width="2" stroke-dasharray="6 4" opacity="0.85"/>
+  <circle cx="32" cy="32" r="2.5" fill="#e0f2fe"/>
+  <line x1="32" y1="8" x2="32" y2="16" stroke="#38bdf8" stroke-width="2"/>
+  <line x1="32" y1="48" x2="32" y2="56" stroke="#38bdf8" stroke-width="2"/>
+  <line x1="8" y1="32" x2="16" y2="32" stroke="#38bdf8" stroke-width="2"/>
+  <line x1="48" y1="32" x2="56" y2="32" stroke="#38bdf8" stroke-width="2"/>
+</svg>
+
+<div id="lock-box">
+  <div class="lock-label">LOCK</div>
+  <div class="lock-diamond"></div>
+</div>
+
+<!-- IN-GAME HUD -->
+<div id="hud">
+  <div id="hud-top">
+    <div class="hud-pill">
+      <div class="stat-col">
+        <span class="stat-lbl">ГЛУБИНА</span>
+        <span class="stat-val" id="val-depth">100 м</span>
+      </div>
+      <div class="stat-col">
+        <span class="stat-lbl">СКОРОСТЬ</span>
+        <span class="stat-val" id="val-speed">0 узл</span>
+      </div>
+      <div class="stat-col">
+        <span class="stat-lbl">ГРУЗ</span>
+        <span class="stat-val" id="val-cargo" style="color:#4ade80">100%</span>
+      </div>
+      <div class="stat-col">
+        <span class="stat-lbl">ТОПЛИВО <span id="val-fuel">100%</span></span>
+        <div class="mini-bar-wrap"><div class="mini-bar-fill" id="fuel-bar-fill"></div></div>
+      </div>
+      <div class="stat-col">
+        <span class="stat-lbl">ТУРБО</span>
+        <div class="mini-bar-wrap"><div class="mini-bar-fill" id="turbo-bar-fill"></div></div>
+      </div>
+    </div>
+
+    <div class="hud-pill" id="route-panel">
+      <div id="route-title">АЛЬФА-1 → БЕТА-2</div>
+      <div id="route-bar-wrap">
+        <div id="route-bar-fill"></div>
+        <div id="route-mid-mark" title="Заброшенная станция (50%)"></div>
+      </div>
+      <div id="route-dist">ДО СТАНЦИИ: 850 М</div>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:6px;">
+      <div class="hud-pill">
+        <div class="sub-diagram">
+          <div class="sub-seg" id="seg-eng" title="Двигатель"></div>
+          <div class="sub-seg" id="seg-hull" title="Корпус"></div>
+          <div class="sub-seg" id="seg-bow" title="Нос"></div>
+        </div>
+        <div class="stat-col">
+          <span class="stat-lbl">НОС</span>
+          <span class="stat-val" id="val-bow" style="color:#4ade80">100%</span>
+        </div>
+        <div class="stat-col">
+          <span class="stat-lbl">КОРП</span>
+          <span class="stat-val" id="val-hull" style="color:#4ade80">100%</span>
+        </div>
+        <div class="stat-col">
+          <span class="stat-lbl">ДВИГ</span>
+          <span class="stat-val" id="val-eng" style="color:#4ade80">100%</span>
+        </div>
+      </div>
+      <button class="hud-icon-btn hud-interactive" id="btn-mute" title="Звук">🔊</button>
+      <button class="hud-icon-btn hud-interactive" id="btn-pause" title="Пауза">⏸</button>
+    </div>
+  </div>
+
+  <div id="banner-stack">
+    <div class="alert-banner" id="parasite-banner">⚠ СТОП МАШИНЫ • ОТБИВАЙ ПАРАЗИТОВ!</div>
+    <div class="alert-banner" id="status-banner">✅ ПАРАЗИТЫ УНИЧТОЖЕНЫ • ХОД ВОЗОБНОВЛЁН!</div>
+    <div class="alert-banner" id="toast-banner"></div>
+  </div>
+
+  <div id="turret-bar" class="hud-interactive">
+    <button class="dir-btn" id="dir-left">◀ ЛЕВО [Q]</button>
+    <button class="dir-btn active" id="dir-front">▲ ВПЕРЁД [W]</button>
+    <button class="dir-btn" id="dir-right">ПРАВО ▶ [E]</button>
+  </div>
+
+  <div id="joy-zone" class="hud-interactive">
+    <div id="joy-knob"></div>
+  </div>
+
+  <div id="sonar-wrap">
+    <canvas id="sonar-canvas" width="120" height="120"></canvas>
+    <div id="sonar-lbl">СОНАР • 360 М</div>
+  </div>
+
+  <div id="hud-actions" class="hud-interactive">
+    <button class="act-btn" id="btn-wiper">🧹 УБРАТЬ ВОДОРОСЛИ [E]</button>
+    <button class="act-btn" id="btn-fire">🔥 ОГОНЬ [SPACE]</button>
+    <button class="act-btn on" id="btn-lights">💡 ФАРЫ [F]</button>
+    <button class="act-btn" id="btn-repair">🔧 РЕМОНТ [R]</button>
+    <button class="act-btn danger" id="btn-turret">🎯 ПУШКИ [T]</button>
+    <button class="act-btn amber" id="btn-turbo">⚡ ТУРБО</button>
+  </div>
+</div>
+
+<!-- ABANDONED STATION MODAL -->
+<div id="modal-layer">
+  <div class="modal-card" id="abandoned-prompt-card" style="display:none;">
+    <h2>⚓ ЗАБРОШЕННАЯ СТАНЦИЯ (50% ПУТИ)</h2>
+    <p>Датчики фиксируют резервуары топлива и ремкомплекты, но в шлюзе засели агрессивные крабы и черви.<br>Сначала придётся отбить засаду из пушек, затем откроется терминал заправки и ремонта.</p>
+    <div class="modal-btns">
+      <button class="btn-amber" id="btn-dock-abandoned">⚓ ПРИСТЫКОВАТЬСЯ</button>
+      <button class="btn-secondary" id="btn-skip-abandoned">▶ ПРОПЛЫТЬ МИМО</button>
+    </div>
+  </div>
+
+  <div class="modal-card" id="abandoned-service-card" style="display:none;">
+    <h2>🔧 ТЕРМИНАЛ ЗАБРОШЕННОЙ СТАНЦИИ</h2>
+    <p id="svc-status-text">Засада ликвидирована! Можно безопасно заправиться и починить корпус перед продолжением рейса.</p>
+    <div class="svc-progress-wrap" id="svc-progress-wrap">
+      <div style="font-size:11.5px;font-weight:800;color:#7dd3fc;" id="svc-progress-lbl">Выполнение...</div>
+      <div class="svc-progress-bar"><div class="svc-progress-fill" id="svc-progress-fill"></div></div>
+    </div>
+    <div class="modal-btns" id="svc-btns">
+      <button class="btn-amber" id="btn-svc-fuel">⛽ ЗАПРАВИТЬ (100%)</button>
+      <button class="btn-green" id="btn-svc-repair">🔧 ПОЧИНИТЬ (100%)</button>
+      <button class="btn-primary" id="btn-svc-leave">▶ ПРОДОЛЖИТЬ РЕЙС</button>
+    </div>
+  </div>
+</div>
+
+<!-- MAIN MENU -->
+<div class="screen-overlay open" id="screen-menu">
+  <div class="panel">
+    <div class="panel-header">
+      <h1 class="game-title">СУБНАВТИКА: ЦИКЛОП 3D — ДОСТАВКА ГРУЗОВ</h1>
+      <div class="header-right">
+        <div class="credits-badge">💰 <span id="menu-credits">0</span> ¢</div>
+        <button class="btn-amber" id="btn-open-shop">🛒 МАГАЗИН</button>
+      </div>
+    </div>
+
+    <div class="sec-label">1. ВЫБЕРИ ГЛУБИНУ (ОТКРЫВАЮТСЯ ПОСЛЕДОВАТЕЛЬНО):</div>
+    <div class="grid-4" id="depth-grid"></div>
+
+    <div class="sec-label">2. ВЫБЕРИ КОНТРАКТ (ПРОХОДИ 1 ЗА 1):</div>
+    <div class="grid-3" id="contract-grid"></div>
+
+    <div class="panel-footer">
+      <div id="selected-summary">АЛЬФА-1 → БЕТА-2 • Медикаменты (850 м)</div>
+      <button class="btn-primary" id="btn-start-mission">🚀 НАЧАТЬ РЕЙС</button>
+    </div>
+  </div>
+</div>
+
+<!-- SHOP SCREEN -->
+<div class="screen-overlay" id="screen-shop">
+  <div class="panel">
+    <div class="panel-header">
+      <h2 class="game-title">🛒 МАГАЗИН УЛУЧШЕНИЙ «ЦИКЛОПА»</h2>
+      <div class="header-right">
+        <div class="credits-badge">💰 <span id="shop-credits">0</span> ¢</div>
+        <button class="btn-secondary" id="btn-close-shop">✕ НАЗАД</button>
+      </div>
+    </div>
+    <div class="grid-shop" id="shop-grid"></div>
+  </div>
+</div>
+
+<!-- PAUSE SCREEN -->
+<div class="screen-overlay" id="screen-pause">
+  <div class="panel" style="max-width:400px;text-align:center;">
+    <h2 class="game-title" style="margin-bottom:10px;">⏸ ПАУЗА</h2>
+    <p style="font-size:12.5px;color:#94a3b8;margin-bottom:16px;">Двигатели на холостом ходу. Вы можете продолжить рейс или вернуться в терминал.</p>
+    <div class="modal-btns">
+      <button class="btn-primary" id="btn-resume">▶ ПРОДОЛЖИТЬ</button>
+      <button class="btn-secondary" id="btn-quit-menu">🏠 В МЕНЮ</button>
+    </div>
+  </div>
+</div>
+
+<!-- VICTORY SCREEN -->
+<div class="screen-overlay" id="screen-victory">
+  <div class="panel" style="max-width:480px;text-align:center;">
+    <h2 class="game-title" style="color:#4ade80;margin-bottom:8px;">✅ СТЫКОВКА УСПЕШНА!</h2>
+    <p id="victory-details" style="font-size:13px;color:#cbd5e1;line-height:1.5;margin-bottom:16px;"></p>
+    <div class="modal-btns">
+      <button class="btn-primary" id="btn-next-mission">СЛЕДУЮЩИЙ РЕЙС ▶</button>
+      <button class="btn-amber" id="btn-victory-shop">🛒 МАГАЗИН</button>
+      <button class="btn-secondary" id="btn-victory-menu">🏠 В МЕНЮ</button>
+    </div>
+  </div>
+</div>
+
+<!-- GAME OVER SCREEN -->
+<div class="screen-overlay" id="screen-gameover">
+  <div class="panel" style="max-width:460px;text-align:center;">
+    <h2 class="game-title" style="color:#f87171;margin-bottom:8px;" id="gameover-title">💀 КОРПУС РАЗРУШЕН</h2>
+    <p id="gameover-details" style="font-size:13px;color:#cbd5e1;line-height:1.5;margin-bottom:16px;"></p>
+    <div class="modal-btns">
+      <button class="btn-primary" id="btn-retry">↻ ПОВТОРИТЬ РЕЙС</button>
+      <button class="btn-amber" id="btn-gameover-shop">🛒 МАГАЗИН</button>
+      <button class="btn-secondary" id="btn-gameover-menu">🏠 В МЕНЮ</button>
+    </div>
+  </div>
+</div>
+
+<!-- Three.js r128 with fallback -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js';document.head.appendChild(s);"></script>
+
+<script>
+(function() {
+  'use strict';
+
+  const $ = (id) => document.getElementById(id);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  /* =========================================================================
+     1. GAME CONFIGURATION & SAVE DATA
+     ========================================================================= */
+  const DEPTH_CONFIGS = [
+    {
+      id: 0, depth: 100, name: '100 м • Отмели',
+      fogColor: 0x072c44, bgColor: 0x052033, fogDensity: 0.0052,
+      hemiSky: 0x67e8f9, hemiGround: 0x062336, dirColor: 0xbae6fd, dirInt: 1.05,
+      predatorRate: 11.5, predatorSpeedMult: 1.0, rockRate: 3.4,
+      predatorPool: ['reaper', 'megalodon', 'crashfish', 'boneshark'],
+      lavaTheme: false
+    },
+    {
+      id: 1, depth: 500, name: '500 м • Водоросли',
+      fogColor: 0x06232e, bgColor: 0x041821, fogDensity: 0.0062,
+      hemiSky: 0x34d399, hemiGround: 0x041720, dirColor: 0x6ee7b7, dirInt: 0.85,
+      predatorRate: 9.2, predatorSpeedMult: 1.15, rockRate: 2.8,
+      predatorPool: ['reaper', 'crabsquid', 'ampeel', 'boneshark', 'megalodon'],
+      lavaTheme: false
+    },
+    {
+      id: 2, depth: 1000, name: '1000 м • Затерянная река',
+      fogColor: 0x092226, bgColor: 0x041216, fogDensity: 0.0072,
+      hemiSky: 0x2dd4bf, hemiGround: 0x020d10, dirColor: 0x5eead4, dirInt: 0.72,
+      predatorRate: 7.4, predatorSpeedMult: 1.28, rockRate: 2.3,
+      predatorPool: ['ghost', 'crabsquid', 'ampeel', 'reaper', 'crashfish'],
+      lavaTheme: true
+    },
+    {
+      id: 3, depth: 1500, name: '1500 м • Лавовая зона',
+      fogColor: 0x240b08, bgColor: 0x160604, fogDensity: 0.0076,
+      hemiSky: 0xf97316, hemiGround: 0x1c0603, dirColor: 0xfb923c, dirInt: 0.82,
+      predatorRate: 6.0, predatorSpeedMult: 1.42, rockRate: 1.9,
+      predatorPool: ['seadragon', 'ghost', 'reaper', 'ampeel', 'crabsquid'],
+      lavaTheme: true
+    }
+  ];
+
+  const ALL_CONTRACTS = [
+    // Depth 0 (100m)
+    { id: 0, depthIdx: 0, route: 'АЛЬФА-1 → БЕТА-2', cargo: 'Медикаменты', dist: 850, reward: 220, tag: 'Стандарт', fragile: 1.0, heavy: 1.0, lure: 1.0, rocks: 1.0, paraBonus: 0 },
+    { id: 1, depthIdx: 0, route: 'БЕТА-2 → ДЕЛЬТА-4', cargo: 'Био-образцы', dist: 1150, reward: 320, tag: 'Хрупкий груз', fragile: 1.5, heavy: 1.0, lure: 1.0, rocks: 1.0, paraBonus: 0 },
+    { id: 2, depthIdx: 0, route: 'ДЕЛЬТА-4 → ОМЕГА-1', cargo: 'Титановые балки', dist: 1400, reward: 430, tag: 'Тяжёлый (-12% скор.)', fragile: 0.8, heavy: 0.88, lure: 1.1, rocks: 1.15, paraBonus: 1 },
+    // Depth 1 (500m)
+    { id: 3, depthIdx: 1, route: 'ОМЕГА-1 → КЕЛП-7', cargo: 'Энергоячейки', dist: 1550, reward: 560, tag: 'Приманка хищников', fragile: 1.2, heavy: 1.0, lure: 1.25, rocks: 1.1, paraBonus: 1 },
+    { id: 4, depthIdx: 1, route: 'КЕЛП-7 → ВЕГА-3', cargo: 'Реактивные фильтры', dist: 1850, reward: 700, tag: 'Камнепад', fragile: 1.1, heavy: 0.95, lure: 1.15, rocks: 1.45, paraBonus: 1 },
+    { id: 5, depthIdx: 1, route: 'ВЕГА-3 → ГЛУБИНА-5', cargo: 'Крио-капсулы', dist: 2100, reward: 860, tag: 'Хрупкий + Паразиты', fragile: 1.65, heavy: 0.95, lure: 1.2, rocks: 1.2, paraBonus: 2 },
+    // Depth 2 (1000m)
+    { id: 6, depthIdx: 2, route: 'ГЛУБИНА-5 → РИВЕР-2', cargo: 'Кристаллы никеля', dist: 2250, reward: 1050, tag: 'Тяжёлый + Камни', fragile: 1.0, heavy: 0.86, lure: 1.3, rocks: 1.4, paraBonus: 2 },
+    { id: 7, depthIdx: 2, route: 'РИВЕР-2 → ФАНТОМ-9', cargo: 'Сыворотка Хараа', dist: 2550, reward: 1280, tag: 'Особо хрупкий', fragile: 1.8, heavy: 0.96, lure: 1.35, rocks: 1.3, paraBonus: 2 },
+    { id: 8, depthIdx: 2, route: 'ФАНТОМ-9 → АВРОРА-Х', cargo: 'Ядро реактора', dist: 2800, reward: 1550, tag: 'Высокая угроза', fragile: 1.4, heavy: 0.88, lure: 1.45, rocks: 1.45, paraBonus: 3 },
+    // Depth 3 (1500m)
+    { id: 9, depthIdx: 3, route: 'АВРОРА-Х → МАГМА-1', cargo: 'Кианит (сырец)', dist: 2850, reward: 1850, tag: 'Экстремальный жар', fragile: 1.2, heavy: 0.9, lure: 1.5, rocks: 1.5, paraBonus: 3 },
+    { id: 10, depthIdx: 3, route: 'МАГМА-1 → ЦИТАДЕЛЬ', cargo: 'Ионные кубы', dist: 3100, reward: 2250, tag: 'Рой паразитов', fragile: 1.5, heavy: 0.92, lure: 1.55, rocks: 1.5, paraBonus: 4 },
+    { id: 11, depthIdx: 3, route: 'ЦИТАДЕЛЬ → ТЕРМИНАЛ-0', cargo: 'Артефакт Предтеч', dist: 3350, reward: 2900, tag: 'ФИНАЛ • ВСЕ УГРОЗЫ', fragile: 1.7, heavy: 0.9, lure: 1.65, rocks: 1.6, paraBonus: 4 }
+  ];
+
+  const UPGRADE_DEFS = [
+    { key: 'autoAim', icon: '🎯', name: 'Автонаводка пушек', desc: 'Ур.1: захват цели • Ур.2: авто-доводка турели • Ур.3: самонаведение снарядов', costs: [260, 620, 1200] },
+    { key: 'armor', icon: '🛡', name: 'Титановая броня', desc: 'Снижает получаемый урон корпуса и груза (-18% / -34% / -48%)', costs: [220, 540, 1050] },
+    { key: 'fuel', icon: '⛽', name: 'Топливные баки', desc: 'Снижает расход топлива и увеличивает запас хода (+28% / +58% / +95%)', costs: [200, 480, 950] },
+    { key: 'engine', icon: '⚡', name: 'Ионные двигатели', desc: 'Выше крейсерская скорость, манёвренность и заряд турбо', costs: [240, 580, 1100] },
+    { key: 'cannon', icon: '🔥', name: 'Плазменные пушки', desc: 'Повышает скорострельность и урон по крабам и червям', costs: [230, 550, 1050] },
+    { key: 'wiper', icon: '🧹', name: 'Авто-дворник', desc: 'Ускоряет очистку стекла и сам счищает водоросли через 5 / 3 / 1.5 сек', costs: [180, 440, 880] }
+  ];
+
+  const SAVE_KEY = 'cyclops_3d_cargo_v5';
+  let saveData = {
+    credits: 0,
+    unlockedContract: 0,
+    completed: [],
+    upgrades: { autoAim: 0, armor: 0, fuel: 0, engine: 0, cannon: 0, wiper: 0 }
+  };
+
+  function loadSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          saveData.credits = Number(parsed.credits) || 0;
+          saveData.unlockedContract = clamp(Number(parsed.unlockedContract) || 0, 0, ALL_CONTRACTS.length - 1);
+          saveData.completed = Array.isArray(parsed.completed) ? parsed.completed : [];
+          if (parsed.upgrades) {
+            Object.keys(saveData.upgrades).forEach(k => {
+              saveData.upgrades[k] = clamp(Number(parsed.upgrades[k]) || 0, 0, 3);
+            });
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  function persistSave() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(saveData)); } catch (e) {}
+  }
+
+  /* =========================================================================
+     2. WEB AUDIO SYNTHESIZER (NO MONSTER SPAWN / ROAR SOUNDS!)
+     ========================================================================= */
+  const Sound = {
+    ctx: null,
+    muted: false,
+    ensure() {
+      if (this.muted) return null;
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) this.ctx = new AC();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return this.ctx;
+    },
+    beep(freq, dur, type = 'sine', vol = 0.12, slideTo = null) {
+      const ctx = this.ensure();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, now);
+      if (slideTo !== null) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), now + dur);
+      g.gain.setValueAtTime(vol, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      o.connect(g);
+      g.connect(ctx.destination);
+      o.start(now);
+      o.stop(now + dur + 0.02);
+    },
+    thud(heavy = false) {
+      this.beep(heavy ? 95 : 140, heavy ? 0.32 : 0.16, 'triangle', heavy ? 0.28 : 0.16, 28);
+    },
+    laser() {
+      this.beep(620, 0.11, 'sawtooth', 0.12, 170);
+    },
+    hitParasite() {
+      this.beep(320, 0.09, 'square', 0.1, 120);
+    },
+    killParasite() {
+      this.beep(260, 0.18, 'sawtooth', 0.14, 70);
+    },
+    siren() {
+      this.beep(520, 0.32, 'sawtooth', 0.13, 820);
+      setTimeout(() => this.beep(820, 0.32, 'sawtooth', 0.13, 520), 340);
+    },
+    splat() {
+      this.beep(210, 0.14, 'sine', 0.15, 75);
+    },
+    door() {
+      this.beep(110, 0.65, 'sawtooth', 0.08, 65);
+    },
+    success() {
+      this.beep(523, 0.14, 'triangle', 0.13);
+      setTimeout(() => this.beep(659, 0.14, 'triangle', 0.13), 140);
+      setTimeout(() => this.beep(784, 0.28, 'triangle', 0.15), 280);
+    }
+  };
+
+  /* =========================================================================
+     3. RUNTIME STATE
+     ========================================================================= */
+  let selectedDepthIdx = 0;
+  let selectedContractId = 0;
+  let shopReturnScreen = 'screen-menu';
+
+  // States: MENU, LAUNCHING, VOYAGE, PARASITE_STOP, ABANDONED_PROMPT, ABANDONED_COMBAT, ABANDONED_SERVICE, APPROACH, DOCKING, PAUSED, VICTORY, GAMEOVER
+  let gameState = 'MENU';
+  let stateBeforePause = 'VOYAGE';
+  let currentContract = ALL_CONTRACTS[0];
+  let currentDepthCfg = DEPTH_CONFIGS[0];
+
+  const sub = {
+    x: 0, y: 0, vx: 0, vy: 0,
+    pitch: 0, roll: 0,
+    speed: 0,
+    bow: 100, hull: 100, eng: 100,
+    cargo: 100,
+    fuel: 100,
+    turbo: 100,
+    turboOn: false,
+    lightsOn: true,
+    repairing: false,
+    repairTimer: 0,
+    distTraveled: 0,
+    abandonedTriggered: false,
+    abandonedDone: false,
+    bonusScore: 0,
+    shake: 0,
+    safeCooldown: 0,
+    nextParasiteAt: 0
+  };
+
+  const turret = {
+    active: false,
+    yaw: 0,       // 0 = front, +PI/2 = left, -PI/2 = right
+    pitch: 0,
+    targetYaw: 0,
+    targetPitch: 0,
+    fireCooldown: 0,
+    recoilL: 0,
+    recoilR: 0,
+    altBarrel: false,
+    lockedParasite: null
+  };
+
+  const input = {
+    joyX: 0, joyY: 0,
+    keys: {},
+    firing: false,
+    dragActive: false,
+    dragId: null,
+    dragLastX: 0,
+    dragLastY: 0
+  };
+
+  let algaeLeaves = [];
+  let autoWiperTimer = 0;
+  let wiperCooldown = 0;
+  let toastTimeout = null;
+  let returnToHelmTimer = 0;
+  let serviceAction = null; // { type: 'fuel'|'repair', timer: 0, dur: 2.5 }
+
+  /* =========================================================================
+     4. UI FUNCTIONS (INITIALIZED FIRST, INDEPENDENT OF WEBGL)
+     ========================================================================= */
+  function showScreen(id) {
+    ['screen-menu', 'screen-shop', 'screen-pause', 'screen-victory', 'screen-gameover'].forEach(s => {
+      const el = $(s);
+      if (el) el.classList.toggle('open', s === id);
+    });
+  }
+
+  function showToast(msg, dur = 2400) {
+    const el = $('toast-banner');
+    if (!el) return;
+    el.textContent = msg;
+    el.style.display = 'block';
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => { el.style.display = 'none'; }, dur);
+  }
+
+  function renderMenuUI() {
+    $('menu-credits').textContent = saveData.credits;
+    $('shop-credits').textContent = saveData.credits;
+
+    const maxUnlockedDepth = Math.floor(saveData.unlockedContract / 3);
+    if (selectedDepthIdx > maxUnlockedDepth) selectedDepthIdx = maxUnlockedDepth;
+
+    // Depths
+    const dGrid = $('depth-grid');
+    dGrid.innerHTML = '';
+    DEPTH_CONFIGS.forEach((d, idx) => {
+      const unlocked = idx <= maxUnlockedDepth;
+      const card = document.createElement('div');
+      card.className = 'choice-card' + (idx === selectedDepthIdx ? ' selected' : '') + (!unlocked ? ' locked' : '');
+      card.innerHTML = `
+        <div class="card-top">${unlocked ? '🌊' : '🔒'} ${d.depth} м</div>
+        <div class="card-sub">${d.name.split('•')[1] || d.name}</div>
+        <div class="card-sub" style="margin-top:3px;color:${unlocked ? '#38bdf8' : '#64748b'}">${unlocked ? 'Доступно' : 'Пройди пред. глубину'}</div>
+      `;
+      if (unlocked) {
+        card.addEventListener('click', () => {
+          selectedDepthIdx = idx;
+          const depthContracts = ALL_CONTRACTS.filter(c => c.depthIdx === idx && c.id <= saveData.unlockedContract);
+          if (depthContracts.length > 0) selectedContractId = depthContracts[depthContracts.length - 1].id;
+          renderMenuUI();
+          if (webglReady) applyDepthTheme(DEPTH_CONFIGS[selectedDepthIdx]);
+        });
+      }
+      dGrid.appendChild(card);
+    });
+
+    // Contracts for selected depth
+    const cGrid = $('contract-grid');
+    cGrid.innerHTML = '';
+    const depthContracts = ALL_CONTRACTS.filter(c => c.depthIdx === selectedDepthIdx);
+    if (!depthContracts.some(c => c.id === selectedContractId && c.id <= saveData.unlockedContract)) {
+      selectedContractId = depthContracts[0].id;
+    }
+
+    depthContracts.forEach(c => {
+      const unlocked = c.id <= saveData.unlockedContract;
+      const done = saveData.completed.includes(c.id);
+      const card = document.createElement('div');
+      card.className = 'choice-card' + (c.id === selectedContractId ? ' selected' : '') + (!unlocked ? ' locked' : '') + (done ? ' done' : '');
+      card.innerHTML = `
+        <div class="card-top">${unlocked ? '📦' : '🔒'} Рейс #${c.id + 1}: ${c.cargo}</div>
+        <div class="card-sub">${c.route} • <b>${c.dist} м</b></div>
+        <div class="card-sub">Награда: <b style="color:#fde68a">${c.reward} ¢</b></div>
+        <span class="card-tag">${c.tag}</span>
+      `;
+      if (unlocked) {
+        card.addEventListener('click', () => {
+          selectedContractId = c.id;
+          renderMenuUI();
+        });
+      }
+      cGrid.appendChild(card);
+    });
+
+    const cur = ALL_CONTRACTS[selectedContractId] || ALL_CONTRACTS[0];
+    $('selected-summary').textContent = `Рейс #${cur.id + 1}: ${cur.route} • ${cur.cargo} (${cur.dist} м • ${cur.reward} ¢)`;
+  }
+
+  function renderShopUI() {
+    $('shop-credits').textContent = saveData.credits;
+    $('menu-credits').textContent = saveData.credits;
+    const grid = $('shop-grid');
+    grid.innerHTML = '';
+
+    UPGRADE_DEFS.forEach(u => {
+      const lvl = saveData.upgrades[u.key] || 0;
+      const maxed = lvl >= 3;
+      const cost = maxed ? 0 : u.costs[lvl];
+      const canBuy = !maxed && saveData.credits >= cost;
+
+      const card = document.createElement('div');
+      card.className = 'shop-card';
+      let dots = '';
+      for (let i = 0; i < 3; i++) dots += `<div class="lvl-dot ${i < lvl ? 'on' : ''}"></div>`;
+
+      card.innerHTML = `
+        <div>
+          <div class="card-top">${u.icon} ${u.name}</div>
+          <div class="card-sub">${u.desc}</div>
+          <div class="lvl-dots">${dots}</div>
+        </div>
+      `;
+      const btn = document.createElement('button');
+      if (maxed) {
+        btn.className = 'btn-secondary';
+        btn.textContent = '✓ МАКС. УРОВЕНЬ';
+        btn.disabled = true;
+      } else {
+        btn.className = canBuy ? 'btn-amber' : 'btn-secondary';
+        btn.textContent = `КУПИТЬ УР.${lvl + 1} • ${cost} ¢`;
+        btn.disabled = !canBuy;
+        btn.addEventListener('click', () => {
+          if (saveData.credits >= cost && saveData.upgrades[u.key] < 3) {
+            saveData.credits -= cost;
+            saveData.upgrades[u.key]++;
+            persistSave();
+            Sound.success();
+            renderShopUI();
+          }
+        });
+      }
+      card.appendChild(btn);
+      grid.appendChild(card);
+    });
+  }
+
+  function setTurretMode(enable) {
+    turret.active = enable;
+    $('btn-turret').classList.toggle('on', enable);
+    $('btn-turret').textContent = enable ? '🧭 ШТУРВАЛ [T]' : '🎯 ПУШКИ [T]';
+    $('btn-fire').style.display = enable ? 'flex' : 'none';
+    $('turret-bar').style.display = enable ? 'flex' : 'none';
+    $('crosshair').classList.toggle('turret-mode', enable);
+    if (!enable) {
+      input.firing = false;
+      $('lock-box').style.display = 'none';
+    }
+    updateTurretDirButtons();
+  }
+
+  function updateTurretDirButtons() {
+    const y = turret.targetYaw;
+    $('dir-left').classList.toggle('active', y > 0.55);
+    $('dir-right').classList.toggle('active', y < -0.55);
+    $('dir-front').classList.toggle('active', Math.abs(y) <= 0.55);
+  }
+
+  function clearAllAlgae() {
+    if (algaeLeaves.length === 0) return;
+    const blade = $('wiper-blade');
+    blade.classList.remove('sweep');
+    void blade.offsetWidth;
+    blade.classList.add('sweep');
+    Sound.beep(180, 0.35, 'sawtooth', 0.09, 320);
+
+    algaeLeaves.forEach(l => l.classList.add('wiped'));
+    setTimeout(() => {
+      $('algae-layer').innerHTML = '';
+      $('algae-layer').style.display = 'none';
+      algaeLeaves = [];
+      $('btn-wiper').style.display = 'none';
+    }, 280);
+    wiperCooldown = Math.max(0.8, 2.2 - saveData.upgrades.wiper * 0.45);
+  }
+
+  function addFullScreenAlgae() {
+    Sound.splat();
+    const layer = $('algae-layer');
+    layer.style.display = 'block';
+    const existing = algaeLeaves.length;
+    const toAdd = Math.min(38 - existing, 28);
+    for (let i = 0; i < toAdd; i++) {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 120 180');
+      svg.classList.add('algae-leaf');
+      const w = rand(110, 210);
+      const h = w * rand(1.15, 1.55);
+      svg.style.width = w + 'px';
+      svg.style.height = h + 'px';
+      svg.style.left = rand(-8, 88) + '%';
+      svg.style.top = rand(-10, 82) + '%';
+      const rot = rand(-65, 65);
+      svg.style.transform = `rotate(${rot}deg)`;
+      const c1 = i % 3 === 0 ? '#15803d' : (i % 3 === 1 ? '#166534' : '#0f5132');
+      const c2 = i % 2 === 0 ? '#4ade80' : '#22c55e';
+      svg.innerHTML = `
+        <path d="M60 175 C25 135 8 95 24 48 C34 18 52 5 60 4 C68 5 88 22 96 52 C110 100 92 138 60 175 Z" fill="${c1}" fill-opacity="0.94" stroke="#052e16" stroke-width="4"/>
+        <path d="M60 170 Q58 95 60 12" stroke="${c2}" stroke-width="4" fill="none" opacity="0.7"/>
+        <circle cx="38" cy="70" r="7" fill="#86efac" opacity="0.55"/>
+        <circle cx="80" cy="102" r="5" fill="#86efac" opacity="0.5"/>
+      `;
+      const wipeLeaf = (ev) => {
+        if (ev) ev.stopPropagation();
+        if (svg.classList.contains('wiped')) return;
+        svg.classList.add('wiped');
+        algaeLeaves = algaeLeaves.filter(x => x !== svg);
+        setTimeout(() => svg.remove(), 240);
+        if (algaeLeaves.length === 0) {
+          layer.style.display = 'none';
+          $('btn-wiper').style.display = 'none';
+        }
+      };
+      svg.addEventListener('pointerdown', wipeLeaf);
+      svg.addEventListener('pointerenter', (ev) => { if (ev.buttons > 0 || ev.pointerType === 'touch') wipeLeaf(ev); });
+      layer.appendChild(svg);
+      algaeLeaves.push(svg);
+    }
+    $('btn-wiper').style.display = 'flex';
+    autoWiperTimer = saveData.upgrades.wiper > 0 ? [0, 5.0, 3.0, 1.5][saveData.upgrades.wiper] : 0;
+    showToast('🌿 ВОДОРОСЛИ НА СТЕКЛЕ! Смахни пальцем или жми «УБРАТЬ» [E]');
+  }
+
+  function updateHUD() {
+    $('val-depth').textContent = currentDepthCfg.depth + ' м';
+    $('val-speed').textContent = Math.round(sub.speed * 1.15) + ' узл';
+    $('val-cargo').textContent = Math.ceil(sub.cargo) + '%';
+    $('val-cargo').style.color = sub.cargo > 60 ? '#4ade80' : (sub.cargo > 30 ? '#fbbf24' : '#f87171');
+
+    $('val-fuel').textContent = Math.ceil(sub.fuel) + '%';
+    $('fuel-bar-fill').style.width = clamp(sub.fuel, 0, 100) + '%';
+    $('turbo-bar-fill').style.width = clamp(sub.turbo, 0, 100) + '%';
+
+    const pct = clamp((sub.distTraveled / currentContract.dist) * 100, 0, 100);
+    $('route-bar-fill').style.width = pct + '%';
+    const rem = Math.max(0, Math.round(currentContract.dist - sub.distTraveled));
+    $('route-dist').textContent = gameState === 'DOCKING' ? 'СТЫКОВКА...' : `ДО СТАНЦИИ: ${rem} М`;
+
+    const segCol = (v) => v > 65 ? '#22c55e' : (v > 30 ? '#f59e0b' : '#ef4444');
+    $('val-bow').textContent = Math.ceil(sub.bow) + '%';
+    $('val-hull').textContent = Math.ceil(sub.hull) + '%';
+    $('val-eng').textContent = Math.ceil(sub.eng) + '%';
+    $('val-bow').style.color = segCol(sub.bow);
+    $('val-hull').style.color = segCol(sub.hull);
+    $('val-eng').style.color = segCol(sub.eng);
+    $('seg-bow').style.background = segCol(sub.bow);
+    $('seg-hull').style.background = segCol(sub.hull);
+    $('seg-eng').style.background = segCol(sub.eng);
+
+    $('btn-turbo').classList.toggle('on', sub.turboOn);
+    $('btn-lights').classList.toggle('on', sub.lightsOn);
+    $('btn-repair').classList.toggle('on', sub.repairing);
+    $('btn-repair').textContent = sub.repairing ? '🔧 ЧИНИМ...' : '🔧 РЕМОНТ [R]';
+  }
+
+  /* =========================================================================
+     5. BIND ALL INTERFACE CONTROLS FIRST
+     ========================================================================= */
+  function bindUIEvents() {
+    $('btn-start-mission').addEventListener('click', () => {
+      Sound.ensure();
+      startMission(selectedContractId);
+    });
+
+    $('btn-open-shop').addEventListener('click', () => {
+      shopReturnScreen = 'screen-menu';
+      renderShopUI();
+      showScreen('screen-shop');
+    });
+    $('btn-close-shop').addEventListener('click', () => {
+      renderMenuUI();
+      showScreen(shopReturnScreen);
+    });
+
+    $('btn-mute').addEventListener('click', () => {
+      Sound.muted = !Sound.muted;
+      $('btn-mute').textContent = Sound.muted ? '🔇' : '🔊';
+    });
+
+    $('btn-pause').addEventListener('click', () => {
+      if (['VOYAGE', 'PARASITE_STOP', 'ABANDONED_COMBAT', 'APPROACH'].includes(gameState)) {
+        stateBeforePause = gameState;
+        gameState = 'PAUSED';
+        showScreen('screen-pause');
+      }
+    });
+    $('btn-resume').addEventListener('click', () => {
+      gameState = stateBeforePause;
+      showScreen(null);
+    });
+    $('btn-quit-menu').addEventListener('click', returnToMenu);
+
+    $('btn-next-mission').addEventListener('click', () => {
+      const nextId = Math.min(ALL_CONTRACTS.length - 1, currentContract.id + 1);
+      selectedContractId = nextId;
+      selectedDepthIdx = ALL_CONTRACTS[nextId].depthIdx;
+      startMission(nextId);
+    });
+    $('btn-victory-shop').addEventListener('click', () => {
+      shopReturnScreen = 'screen-victory';
+      renderShopUI();
+      showScreen('screen-shop');
+    });
+    $('btn-victory-menu').addEventListener('click', returnToMenu);
+
+    $('btn-retry').addEventListener('click', () => startMission(currentContract.id));
+    $('btn-gameover-shop').addEventListener('click', () => {
+      shopReturnScreen = 'screen-gameover';
+      renderShopUI();
+      showScreen('screen-shop');
+    });
+    $('btn-gameover-menu').addEventListener('click', returnToMenu);
+
+    // HUD buttons
+    $('btn-lights').addEventListener('click', () => {
+      sub.lightsOn = !sub.lightsOn;
+      if (headlight) headlight.intensity = sub.lightsOn ? 3.2 : 0;
+      Sound.beep(sub.lightsOn ? 540 : 340, 0.08, 'sine', 0.08);
+    });
+
+    $('btn-repair').addEventListener('click', () => {
+      if (sub.bow >= 100 && sub.hull >= 100 && sub.eng >= 100) {
+        showToast('Корпус уже в полном порядке!');
+        return;
+      }
+      sub.repairing = !sub.repairing;
+      if (sub.repairing) showToast('🔧 Аварийный ремонт отсеков...');
+    });
+
+    $('btn-turret').addEventListener('click', () => {
+      setTurretMode(!turret.active);
+      Sound.beep(turret.active ? 440 : 320, 0.1, 'triangle', 0.1);
+    });
+
+    $('btn-wiper').addEventListener('click', () => {
+      if (wiperCooldown <= 0) clearAllAlgae();
+    });
+
+    // Turbo hold
+    const turboBtn = $('btn-turbo');
+    const setTurbo = (v) => { sub.turboOn = v && sub.turbo > 5 && sub.fuel > 0; };
+    turboBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); setTurbo(true); });
+    turboBtn.addEventListener('pointerup', () => setTurbo(false));
+    turboBtn.addEventListener('pointerleave', () => setTurbo(false));
+    turboBtn.addEventListener('pointercancel', () => setTurbo(false));
+
+    // Fire hold
+    const fireBtn = $('btn-fire');
+    fireBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); Sound.ensure(); input.firing = true; });
+    fireBtn.addEventListener('pointerup', () => { input.firing = false; });
+    fireBtn.addEventListener('pointerleave', () => { input.firing = false; });
+    fireBtn.addEventListener('pointercancel', () => { input.firing = false; });
+
+    // Turret Quick Angles
+    $('dir-left').addEventListener('click', () => { turret.targetYaw = Math.PI * 0.48; turret.targetPitch = 0; updateTurretDirButtons(); });
+    $('dir-front').addEventListener('click', () => { turret.targetYaw = 0; turret.targetPitch = 0; updateTurretDirButtons(); });
+    $('dir-right').addEventListener('click', () => { turret.targetYaw = -Math.PI * 0.48; turret.targetPitch = 0; updateTurretDirButtons(); });
+
+    // Abandoned Station Prompt (Phase 1 -> Combat, NO service UI visible!)
+    $('btn-dock-abandoned').addEventListener('click', () => {
+      $('modal-layer').style.display = 'none';
+      $('abandoned-prompt-card').style.display = 'none';
+      beginAbandonedCombat();
+    });
+    $('btn-skip-abandoned').addEventListener('click', () => {
+      $('modal-layer').style.display = 'none';
+      $('abandoned-prompt-card').style.display = 'none';
+      sub.abandonedDone = true;
+      if (abandonedStationGroup) abandonedStationGroup.visible = false;
+      gameState = 'VOYAGE';
+      showToast('▶ Курс сохранён. Идём мимо заброшенной станции.');
+    });
+
+    // Abandoned Station Service Terminal (Phase 2, after parasites cleared!)
+    $('btn-svc-fuel').addEventListener('click', () => startServiceAction('fuel'));
+    $('btn-svc-repair').addEventListener('click', () => startServiceAction('repair'));
+    $('btn-svc-leave').addEventListener('click', () => {
+      if (serviceAction) return;
+      $('modal-layer').style.display = 'none';
+      $('abandoned-service-card').style.display = 'none';
+      sub.abandonedDone = true;
+      if (abandonedStationGroup) abandonedStationGroup.visible = false;
+      setTurretMode(false);
+      sub.safeCooldown = 4.0;
+      gameState = 'VOYAGE';
+      Sound.door();
+      showToast('🚀 Отстыковка завершена! Курс на конечную станцию.');
+    });
+
+    // Virtual 360 Joystick
+    const joyZone = $('joy-zone');
+    const joyKnob = $('joy-knob');
+    let joyPointerId = null;
+    const maxR = 42;
+
+    function updateJoy(clientX, clientY) {
+      const rect = joyZone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      input.joyX = dx / maxR;
+      input.joyY = -dy / maxR;
+    }
+
+    joyZone.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      Sound.ensure();
+      joyPointerId = e.pointerId;
+      joyZone.setPointerCapture(e.pointerId);
+      updateJoy(e.clientX, e.clientY);
+    });
+    joyZone.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== joyPointerId) return;
+      updateJoy(e.clientX, e.clientY);
+    });
+    const endJoy = (e) => {
+      if (e.pointerId !== joyPointerId) return;
+      joyPointerId = null;
+      joyKnob.style.transform = 'translate(0px, 0px)';
+      input.joyX = 0;
+      input.joyY = 0;
+    };
+    joyZone.addEventListener('pointerup', endJoy);
+    joyZone.addEventListener('pointercancel', endJoy);
+
+    // Drag on canvas to aim turret
+    const wrap = $('canvas-wrap');
+    wrap.addEventListener('pointerdown', (e) => {
+      if (!turret.active || !['VOYAGE', 'PARASITE_STOP', 'ABANDONED_COMBAT', 'APPROACH'].includes(gameState)) return;
+      input.dragActive = true;
+      input.dragId = e.pointerId;
+      input.dragLastX = e.clientX;
+      input.dragLastY = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!input.dragActive || e.pointerId !== input.dragId) return;
+      const dx = e.clientX - input.dragLastX;
+      const dy = e.clientY - input.dragLastY;
+      input.dragLastX = e.clientX;
+      input.dragLastY = e.clientY;
+      turret.targetYaw = clamp(turret.targetYaw - dx * 0.0055, -Math.PI * 0.62, Math.PI * 0.62);
+      turret.targetPitch = clamp(turret.targetPitch - dy * 0.0045, -0.58, 0.58);
+      updateTurretDirButtons();
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (e.pointerId === input.dragId) input.dragActive = false;
+    });
+
+    // Keyboard controls (PC)
+    window.addEventListener('keydown', (e) => {
+      const k = e.code;
+      input.keys[k] = true;
+      if (gameState === 'MENU' || gameState === 'PAUSED' || gameState === 'VICTORY' || gameState === 'GAMEOVER') return;
+      if (k === 'KeyT' || k === 'Tab') { e.preventDefault(); setTurretMode(!turret.active); }
+      if (k === 'KeyF') $('btn-lights').click();
+      if (k === 'KeyR') $('btn-repair').click();
+      if (k === 'KeyE') {
+        if (algaeLeaves.length > 0 && wiperCooldown <= 0) clearAllAlgae();
+        else if (turret.active) $('dir-right').click();
+      }
+      if (k === 'KeyQ' && turret.active) $('dir-left').click();
+      if (k === 'KeyW' && turret.active) $('dir-front').click();
+      if (k === 'Space') {
+        if (turret.active) { e.preventDefault(); input.firing = true; }
+        else if (algaeLeaves.length > 0 && wiperCooldown <= 0) { e.preventDefault(); clearAllAlgae(); }
+      }
+      if (k === 'ShiftLeft' || k === 'ShiftRight') sub.turboOn = sub.turbo > 5 && sub.fuel > 0;
+    });
+    window.addEventListener('keyup', (e) => {
+      const k = e.code;
+      input.keys[k] = false;
+      if (k === 'Space') input.firing = false;
+      if (k === 'ShiftLeft' || k === 'ShiftRight') sub.turboOn = false;
+    });
+  }
+
+  function startServiceAction(type) {
+    if (serviceAction) return;
+    if (type === 'fuel' && sub.fuel >= 99.5) { showToast('Баки уже полные!'); return; }
+    if (type === 'repair' && sub.bow >= 99.5 && sub.hull >= 99.5 && sub.eng >= 99.5) { showToast('Корпус уже на 100%!'); return; }
+    serviceAction = { type, timer: 0, dur: 2.5 };
+    $('svc-progress-wrap').style.display = 'block';
+    $('svc-progress-lbl').textContent = type === 'fuel' ? '⛽ Перекачка топлива...' : '🔧 Сварка титановых плит...';
+    $('svc-progress-fill').style.width = '0%';
+    Sound.beep(260, 0.25, 'triangle', 0.1, 340);
+  }
+
+  /* =========================================================================
+     6. THREE.JS 3D ENGINE (MOBILE SAFE: MAX 4 LIGHTS, NO BUMPMAP)
+     ========================================================================= */
+  let webglReady = false;
+  let scene, camera, renderer;
+  let hemiLight, dirLight, headlight, cockpitLight;
+  let cockpitGroup, wheelMesh, turretGroup, barrelL, barrelR, flashL, flashR;
+  let startStationGroup, startDoorL, startDoorR;
+  let abandonedStationGroup, destStationGroup;
+  let snowPoints;
+
+  const textures = {};
+  const predators = [];
+  const giants = [];
+  const fishSchools = [];
+  const fishCurrents = [];
+  const rocks = [];
+  const debrisList = [];
+  const floatingAlgae = [];
+  const parasites = [];
+  const bolts = [];
+
+  let predTimer = 5;
+  let giantTimer = 8;
+  let rockTimer = 2.5;
+  let currentTimer = 11;
+  let algaeTimer = 13;
+
+  function makeCanvasTex(w, h, drawFn) {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    drawFn(ctx, w, h);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return t;
+  }
+
+  function buildProceduralTextures() {
+    textures.rock = makeCanvasTex(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#3b424d';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 420; i++) {
+        const g = 35 + Math.floor(Math.random() * 55);
+        ctx.fillStyle = `rgb(${g},${g+4},${g+8})`;
+        ctx.fillRect(Math.random() * w, Math.random() * h, rand(3, 14), rand(3, 14));
+      }
+      ctx.strokeStyle = 'rgba(12,16,22,0.55)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 16; i++) {
+        ctx.beginPath();
+        ctx.moveTo(Math.random() * w, Math.random() * h);
+        ctx.lineTo(Math.random() * w, Math.random() * h);
+        ctx.stroke();
+      }
+    });
+
+    textures.lavaRock = makeCanvasTex(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#1f191a';
+      ctx.fillRect(0, 0, w, h);
+      for (let i = 0; i < 240; i++) {
+        ctx.fillStyle = `rgba(55,40,40,0.6)`;
+        ctx.fillRect(Math.random() * w, Math.random() * h, rand(4, 16), rand(4, 12));
+      }
+      ctx.strokeStyle = '#ff5722';
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 14; i++) {
+        ctx.beginPath();
+        const x = Math.random() * w, y = Math.random() * h;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + rand(-35, 35), y + rand(-35, 35));
+        ctx.stroke();
+      }
+    });
+
+    textures.scales = makeCanvasTex(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#d4d8dc';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(120,25,25,0.35)';
+      ctx.lineWidth = 2;
+      for (let y = 0; y < h; y += 16) {
+        for (let x = 0; x < w; x += 16) {
+          ctx.beginPath();
+          ctx.arc(x + ((y / 16) % 2) * 8, y, 8, 0, Math.PI);
+          ctx.stroke();
+        }
+      }
+    });
+
+    textures.shark = makeCanvasTex(128, 128, (ctx, w, h) => {
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, '#334155');
+      grad.addColorStop(0.65, '#64748b');
+      grad.addColorStop(1, '#e2e8f0');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+      for (let i = 0; i < 18; i++) {
+        ctx.beginPath();
+        ctx.moveTo(rand(0, w), rand(0, h));
+        ctx.lineTo(rand(0, w), rand(0, h));
+        ctx.stroke();
+      }
+    });
+
+    textures.chitin = makeCanvasTex(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#4a1d1f';
+      ctx.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 14) {
+        ctx.fillStyle = y % 28 === 0 ? 'rgba(180,60,40,0.35)' : 'rgba(20,5,5,0.3)';
+        ctx.fillRect(0, y, w, 7);
+      }
+    });
+
+    textures.metal = makeCanvasTex(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(2, 2, w - 4, h - 4);
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
+      ctx.stroke();
+      ctx.fillStyle = '#475569';
+      for (let x = 10; x < w; x += 24) {
+        ctx.fillRect(x, 8, 4, 4);
+        ctx.fillRect(x, h - 12, 4, 4);
+      }
+    });
+
+    textures.hazard = makeCanvasTex(128, 128, (ctx, w, h) => {
+      ctx.fillStyle = '#eab308';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#1e293b';
+      for (let i = -w; i < w * 2; i += 28) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0); ctx.lineTo(i + 14, 0);
+        ctx.lineTo(i - 50, h); ctx.lineTo(i - 64, h);
+        ctx.fill();
+      }
+    });
+
+    textures.snow = makeCanvasTex(32, 32, (ctx, w, h) => {
+      const g = ctx.createRadialGradient(16, 16, 1, 16, 16, 15);
+      g.addColorStop(0, 'rgba(220,248,255,0.95)');
+      g.addColorStop(0.5, 'rgba(160,230,255,0.35)');
+      g.addColorStop(1, 'rgba(160,230,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+    });
+  }
+
+  /* =========================================================================
+     7. COCKPIT, TURRET & STATIONS WITH MASSIVE SUPPORT PILLARS
+     ========================================================================= */
+  function buildCockpitAndTurret() {
+    cockpitGroup = new THREE.Group();
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.7 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.7 });
+
+    // Lower dashboard arc
+    const dash = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.7, 0.75, 16, 1, true, Math.PI * 0.65, Math.PI * 0.7), frameMat);
+    dash.position.set(0, -1.55, -2.1);
+    dash.rotation.x = 0.25;
+    cockpitGroup.add(dash);
+
+    // Canopy side struts (Cyclops style)
+    [-1, 1].forEach(side => {
+      const strut = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.7, 0.14), frameMat);
+      strut.position.set(side * 1.95, 0.1, -2.05);
+      strut.rotation.z = side * 0.26;
+      cockpitGroup.add(strut);
+
+      const glow = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.5, 0.04), trimMat);
+      glow.position.set(side * 1.88, -0.1, -1.96);
+      glow.rotation.z = side * 0.26;
+      cockpitGroup.add(glow);
+    });
+
+    // Top overhead rib
+    const topRib = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.16, 0.25), frameMat);
+    topRib.position.set(0, 1.48, -2.05);
+    cockpitGroup.add(topRib);
+
+    // Steering wheel
+    wheelMesh = new THREE.Group();
+    wheelMesh.position.set(0, -1.08, -1.85);
+    wheelMesh.rotation.x = -0.35;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.038, 8, 20), frameMat);
+    wheelMesh.add(rim);
+    for (let i = 0; i < 3; i++) {
+      const sp = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.36, 0.03), frameMat);
+      sp.rotation.z = (i * Math.PI * 2) / 3;
+      sp.position.set(Math.sin(sp.rotation.z) * -0.17, Math.cos(sp.rotation.z) * 0.17, 0);
+      wheelMesh.add(sp);
+    }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 12), trimMat);
+    hub.rotation.x = Math.PI / 2;
+    wheelMesh.add(hub);
+    cockpitGroup.add(wheelMesh);
+
+    camera.add(cockpitGroup);
+
+    // Dual Rotating Cannons (visible in turret mode)
+    turretGroup = new THREE.Group();
+    const gunMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.3 });
+    const coilMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const flashMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.9 });
+
+    function makeBarrel(side) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 1.9, 10), gunMat);
+      body.rotation.x = Math.PI / 2;
+      g.add(body);
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.024, 6, 12), coilMat);
+      coil.position.z = -0.55;
+      g.add(coil);
+      const fl = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.65, 8), flashMat);
+      fl.rotation.x = -Math.PI / 2;
+      fl.position.z = -1.25;
+      fl.visible = false;
+      g.add(fl);
+      g.position.set(side * 1.15, -0.78, -1.75);
+      return { g, fl };
+    }
+    const L = makeBarrel(-1);
+    const R = makeBarrel(1);
+    barrelL = L.g; flashL = L.fl;
+    barrelR = R.g; flashR = R.fl;
+    turretGroup.add(barrelL, barrelR);
+    turretGroup.visible = false;
+    camera.add(turretGroup);
+  }
+
+  // Massive non-levitating support pillars, cross-beams, X-trusses and anchor cables!
+  function addStationSupports(group, width, depth, rusty) {
+    const pillarMat = new THREE.MeshStandardMaterial({
+      color: rusty ? 0x5c3a28 : 0x64748b,
+      map: rusty ? textures.rock : textures.metal,
+      roughness: rusty ? 0.9 : 0.45,
+      metalness: rusty ? 0.35 : 0.72
+    });
+    const flangeMat = new THREE.MeshStandardMaterial({
+      color: rusty ? 0x7c2d12 : 0xeab308,
+      map: rusty ? null : textures.hazard,
+      roughness: 0.6,
+      metalness: 0.45
+    });
+    const cableMat = new THREE.MeshBasicMaterial({ color: rusty ? 0x3b2820 : 0x475569 });
+
+    const pillarH = 320;
+    const xs = [-width * 0.44, 0, width * 0.44];
+    const zs = [-depth * 0.36, depth * 0.36];
+
+    xs.forEach((px, ix) => {
+      zs.forEach((pz, iz) => {
+        const broken = rusty && (ix === 2 && iz === 0);
+        const h = broken ? 55 : pillarH;
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3.4, h, 8), pillarMat);
+        p.position.set(px, -11 - h / 2, pz);
+        if (rusty) {
+          p.rotation.z = (ix - 1) * 0.06;
+          p.rotation.x = (iz - 0.5) * 0.05;
+        }
+        group.add(p);
+
+        // Top collar flange + hazard band
+        const flange = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 3.8, 3.2, 8), flangeMat);
+        flange.position.set(px, -12.2, pz);
+        group.add(flange);
+
+        // Triangular gusset bracket under hangar floor
+        const gusset = new THREE.Mesh(new THREE.BoxGeometry(5.5, 7, 1.8), pillarMat);
+        gusset.position.set(px + (px === 0 ? 0 : (px > 0 ? -2.8 : 2.8)), -14.5, pz);
+        gusset.rotation.z = px > 0 ? 0.5 : -0.5;
+        group.add(gusset);
+      });
+    });
+
+    // Horizontal beams + X-truss braces across 3 deep tiers
+    [-34, -76, -124].forEach((tierY) => {
+      zs.forEach(pz => {
+        const hBeam = new THREE.Mesh(new THREE.BoxGeometry(width * 0.9, 2.2, 2.2), pillarMat);
+        hBeam.position.set(0, tierY, pz);
+        group.add(hBeam);
+
+        // X-braces
+        [-width * 0.22, width * 0.22].forEach(cx => {
+          const d1 = new THREE.Mesh(new THREE.BoxGeometry(1.3, 38, 1.3), pillarMat);
+          d1.position.set(cx, tierY + 18, pz);
+          d1.rotation.z = 0.65;
+          group.add(d1);
+          const d2 = new THREE.Mesh(new THREE.BoxGeometry(1.3, 38, 1.3), pillarMat);
+          d2.position.set(cx, tierY + 18, pz);
+          d2.rotation.z = -0.65;
+          group.add(d2);
+        });
+      });
+    });
+
+    // Diagonal anchor cables plunging deep out into the dark
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx, sz]) => {
+      const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 190, 5), cableMat);
+      cable.position.set(sx * (width * 0.56 + 24), -95, sz * (depth * 0.4 + 14));
+      cable.rotation.z = sx * 0.34;
+      cable.rotation.x = -sz * 0.18;
+      group.add(cable);
+    });
+  }
+
+  function buildStations() {
+    const hullWhite = new THREE.MeshStandardMaterial({ color: 0xdbeafe, map: textures.metal, roughness: 0.4, metalness: 0.55 });
+    const hullDark = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55, metalness: 0.65 });
+    const hazardMat = new THREE.MeshStandardMaterial({ map: textures.hazard, roughness: 0.5 });
+    const glowCyan = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+    const glowGreen = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+    const glowAmber = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
+
+    // --- 1. START STATION ---
+    startStationGroup = new THREE.Group();
+    const sW = 42, sH = 24, sD = 54;
+    // Floor, roof, side walls
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(sW, 3, sD), hullDark);
+    floor.position.set(0, -11, 0);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(sW, 3, sD), hullWhite);
+    roof.position.set(0, 12, 0);
+    const wallL = new THREE.Mesh(new THREE.BoxGeometry(3, sH, sD), hullWhite);
+    wallL.position.set(-sW / 2, 0.5, 0);
+    const wallR = new THREE.Mesh(new THREE.BoxGeometry(3, sH, sD), hullWhite);
+    wallR.position.set(sW / 2, 0.5, 0);
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(sW, sH, 3), hullDark);
+    backWall.position.set(0, 0.5, sD / 2);
+    startStationGroup.add(floor, roof, wallL, wallR, backWall);
+
+    // Side habitat pods with glowing portholes
+    [-1, 1].forEach(side => {
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 5.5, 22, 12), hullWhite);
+      pod.rotation.x = Math.PI / 2;
+      pod.position.set(side * (sW / 2 + 5.5), 2, 4);
+      startStationGroup.add(pod);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3, 14), glowCyan);
+      win.position.set(side * (sW / 2 + 10.6), 2, 4);
+      startStationGroup.add(win);
+    });
+
+    // Sliding front blast doors
+    startDoorL = new THREE.Mesh(new THREE.BoxGeometry(sW * 0.48, sH - 2, 2.2), hazardMat);
+    startDoorL.position.set(-sW * 0.24, 0.5, -sD / 2);
+    startDoorR = new THREE.Mesh(new THREE.BoxGeometry(sW * 0.48, sH - 2, 2.2), hazardMat);
+    startDoorR.position.set(sW * 0.24, 0.5, -sD / 2);
+    startStationGroup.add(startDoorL, startDoorR);
+
+    // Interior green guide rails
+    for (let z = -22; z <= 16; z += 9) {
+      [-14, 14].forEach(x => {
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 4.5), glowGreen);
+        strip.position.set(x, -9.2, z);
+        startStationGroup.add(strip);
+      });
+    }
+    addStationSupports(startStationGroup, sW, sD, false);
+    scene.add(startStationGroup);
+
+    // --- 2. ABANDONED STATION (50% ROUTE) ---
+    abandonedStationGroup = new THREE.Group();
+    const rustMat = new THREE.MeshStandardMaterial({ color: 0x6b3a24, map: textures.rock, roughness: 0.92, metalness: 0.35 });
+    const aW = 38, aH = 22, aD = 44;
+    const aFloor = new THREE.Mesh(new THREE.BoxGeometry(aW, 3, aD), rustMat);
+    aFloor.position.set(0, -11, 0);
+    const aRoof = new THREE.Mesh(new THREE.BoxGeometry(aW, 3, aD), rustMat);
+    aRoof.position.set(0, 11, 0);
+    const aWallL = new THREE.Mesh(new THREE.BoxGeometry(3, aH, aD), rustMat);
+    aWallL.position.set(-aW / 2, 0, 0);
+    const aWallR = new THREE.Mesh(new THREE.BoxGeometry(3, aH, aD), rustMat);
+    aWallR.position.set(aW / 2, 0, 0);
+    // Jammed crooked blast door
+    const jammed = new THREE.Mesh(new THREE.BoxGeometry(16, 19, 2), hazardMat);
+    jammed.position.set(-10, -0.5, aD / 2);
+    jammed.rotation.z = 0.16;
+    // Blinking amber beacons
+    [-16, 16].forEach(bx => {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(1.8, 10, 10), glowAmber);
+      b.position.set(bx, 13.5, aD / 2);
+      b.userData.beacon = true;
+      abandonedStationGroup.add(b);
+    });
+    abandonedStationGroup.add(aFloor, aRoof, aWallL, aWallR, jammed);
+    addStationSupports(abandonedStationGroup, aW, aD, true);
+    abandonedStationGroup.visible = false;
+    scene.add(abandonedStationGroup);
+
+    // --- 3. DESTINATION STATION ---
+    destStationGroup = new THREE.Group();
+    const dW = 46, dH = 26, dD = 56;
+    const dFloor = new THREE.Mesh(new THREE.BoxGeometry(dW, 3, dD), hullDark);
+    dFloor.position.set(0, -11, 0);
+    const dRoof = new THREE.Mesh(new THREE.BoxGeometry(dW, 3, dD), hullWhite);
+    dRoof.position.set(0, 13, 0);
+    const dWallL = new THREE.Mesh(new THREE.BoxGeometry(3, dH, dD), hullWhite);
+    dWallL.position.set(-dW / 2, 1, 0);
+    const dWallR = new THREE.Mesh(new THREE.BoxGeometry(3, dH, dD), hullWhite);
+    dWallR.position.set(dW / 2, 1, 0);
+    const dBack = new THREE.Mesh(new THREE.BoxGeometry(dW, dH, 3), hullDark);
+    dBack.position.set(0, 1, -dD / 2);
+    destStationGroup.add(dFloor, dRoof, dWallL, dWallR, dBack);
+
+    // Control tower + antenna on roof
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(5, 7, 14, 10), hullWhite);
+    tower.position.set(0, 21, -6);
+    const towerWin = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 5.2, 2.5, 10), glowCyan);
+    towerWin.position.set(0, 23, -6);
+    destStationGroup.add(tower, towerWin);
+
+    // Approach glowing green landing rings
+    for (let i = 0; i < 4; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(15 + i * 1.4, 0.55, 8, 28), glowGreen);
+      ring.position.set(0, 1, dD / 2 + 12 + i * 24);
+      destStationGroup.add(ring);
+    }
+    addStationSupports(destStationGroup, dW, dD, false);
+    destStationGroup.visible = false;
+    scene.add(destStationGroup);
+  }
+
+  /* =========================================================================
+     8. DETAILED 3D MODELS: 8 PREDATORS, 6 GIANTS, 2 PARASITES, FISH, ROCKS
+     ========================================================================= */
+  function createPredatorMesh(kind) {
+    const g = new THREE.Group();
+    const eyeYellow = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    const eyeRed = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+    const eyeCyan = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    const toothMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
+    if (kind === 'reaper') {
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, map: textures.scales, roughness: 0.45 });
+      const redMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 });
+      const head = new THREE.Mesh(new THREE.SphereGeometry(3.2, 14, 12), whiteMat);
+      head.scale.set(1.05, 0.95, 1.45);
+      g.add(head);
+      const crest = new THREE.Mesh(new THREE.BoxGeometry(5.4, 1.3, 3.6), redMat);
+      crest.position.set(0, 1.6, -1.2);
+      g.add(crest);
+      // 4 articulated mandibles
+      [[-1, 1], [1, 1], [-1, -1], [1, -1]].forEach(([sx, sy]) => {
+        const m1 = new THREE.Mesh(new THREE.ConeGeometry(0.65, 5.4, 7), redMat);
+        m1.position.set(sx * 2.5, sy * 1.3, 3.8);
+        m1.rotation.x = Math.PI * 0.44;
+        m1.rotation.z = -sx * 0.32;
+        g.add(m1);
+      });
+      // 4 glowing eyes
+      [[-1.3, 0.7], [1.3, 0.7], [-1.7, -0.2], [1.7, -0.2]].forEach(([ex, ey]) => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 8), eyeYellow);
+        eye.position.set(ex, ey, 3.4);
+        g.add(eye);
+      });
+      // Segmented serpentine body
+      for (let i = 1; i <= 7; i++) {
+        const r = Math.max(0.8, 2.7 - i * 0.28);
+        const seg = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), i % 2 === 0 ? whiteMat : redMat);
+        seg.scale.set(1, 0.9, 1.65);
+        seg.position.set(0, 0, -i * 3.4);
+        seg.userData.segIdx = i;
+        g.add(seg);
+      }
+    } else if (kind === 'ghost') {
+      const memMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.48, roughness: 0.15 });
+      const boneMat = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+      const hammer = new THREE.Mesh(new THREE.BoxGeometry(9.5, 2.1, 3.4), memMat);
+      hammer.position.set(0, 0, 2.2);
+      g.add(hammer);
+      [-3.9, 3.9].forEach(ex => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), eyeCyan);
+        eye.position.set(ex, 0.2, 3.8);
+        g.add(eye);
+      });
+      for (let i = 0; i < 7; i++) {
+        const outer = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.9, 2.9 - i * 0.3), 10, 8), memMat);
+        outer.scale.set(1.1, 0.9, 1.8);
+        outer.position.set(0, 0, -i * 3.8);
+        outer.userData.segIdx = i + 1;
+        g.add(outer);
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(Math.max(0.45, 1.5 - i * 0.15), 0.18, 6, 10), boneMat);
+        rib.position.set(0, 0, -i * 3.8);
+        rib.userData.segIdx = i + 1;
+        g.add(rib);
+      }
+    } else if (kind === 'seadragon') {
+      const scaleMat = new THREE.MeshStandardMaterial({ color: 0x065f46, map: textures.scales, roughness: 0.55 });
+      const lavaMat = new THREE.MeshBasicMaterial({ color: 0xf97316 });
+      const head = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.6, 5.8), scaleMat);
+      g.add(head);
+      const maw = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.4, 2.2), lavaMat);
+      maw.position.set(0, -0.7, 2.4);
+      g.add(maw);
+      [-1.7, 1.7].forEach(sx => {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.65, 3.8, 7), lavaMat);
+        horn.position.set(sx, 2.5, -0.5);
+        horn.rotation.x = -0.55;
+        g.add(horn);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.5, 5.2), scaleMat);
+        arm.position.set(sx * 2.2, -1.8, 0.8);
+        arm.rotation.y = sx * 0.35;
+        g.add(arm);
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), eyeRed);
+        eye.position.set(sx * 0.95, 0.8, 2.9);
+        g.add(eye);
+      });
+      for (let i = 1; i <= 5; i++) {
+        const seg = new THREE.Mesh(new THREE.SphereGeometry(3.4 - i * 0.42, 10, 8), scaleMat);
+        seg.scale.set(1.1, 0.95, 1.5);
+        seg.position.set(0, 0, -i * 4.2);
+        seg.userData.segIdx = i;
+        g.add(seg);
+      }
+    } else if (kind === 'crabsquid') {
+      const domeMat = new THREE.MeshStandardMaterial({ color: 0x4ade80, transparent: true, opacity: 0.55, roughness: 0.2 });
+      const brainMat = new THREE.MeshStandardMaterial({ color: 0xa3e635, emissive: 0x4d7c0f, emissiveIntensity: 0.7 });
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x3f2e21, map: textures.chitin, roughness: 0.7 });
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(4.4, 14, 12), domeMat);
+      dome.position.y = 2.4;
+      g.add(dome);
+      const brain = new THREE.Mesh(new THREE.IcosahedronGeometry(2.5, 1), brainMat);
+      brain.position.y = 2.3;
+      g.add(brain);
+      const face = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.6, 3.2), legMat);
+      face.position.set(0, -1.2, 1.2);
+      g.add(face);
+      [[-1.1, -0.7], [1.1, -0.7], [-0.8, -1.7], [0.8, -1.7]].forEach(([ex, ey]) => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 8), eyeCyan);
+        eye.position.set(ex, ey, 2.9);
+        g.add(eye);
+      });
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.14, 6.8, 6), legMat);
+        leg.position.set(Math.cos(ang) * 3.2, -3.8, Math.sin(ang) * 3.2);
+        leg.rotation.z = Math.cos(ang) * 0.45;
+        leg.rotation.x = Math.sin(ang) * 0.45;
+        g.add(leg);
+      }
+    } else if (kind === 'megalodon' || kind === 'boneshark') {
+      const isBone = kind === 'boneshark';
+      const bodyMat = new THREE.MeshStandardMaterial({ color: isBone ? 0x3b2f2f : 0x64748b, map: textures.shark, roughness: 0.45 });
+      const plateMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.6 });
+      const body = new THREE.Mesh(new THREE.ConeGeometry(2.9, 13.5, 12), bodyMat);
+      body.rotation.x = Math.PI / 2;
+      g.add(body);
+      const dorsal = new THREE.Mesh(new THREE.ConeGeometry(1.6, 4.4, 5), isBone ? plateMat : bodyMat);
+      dorsal.position.set(0, 2.9, -0.8);
+      dorsal.rotation.x = -0.35;
+      g.add(dorsal);
+      [-1, 1].forEach(s => {
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.35, 2.2), bodyMat);
+        fin.position.set(s * 3.2, -0.6, 0.5);
+        fin.rotation.z = -s * 0.25;
+        g.add(fin);
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 8), isBone ? eyeYellow : eyeRed);
+        eye.position.set(s * 1.45, 0.5, 3.8);
+        g.add(eye);
+      });
+      if (isBone) {
+        for (let z = -3; z <= 3; z += 1.6) {
+          const plate = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.65, 1.0), plateMat);
+          plate.position.set(0, 1.5, z);
+          g.add(plate);
+        }
+      }
+      for (let t = -3; t <= 3; t++) {
+        const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.85, 5), toothMat);
+        tooth.position.set(t * 0.42, -0.65, 4.6 - Math.abs(t) * 0.25);
+        tooth.rotation.x = Math.PI;
+        g.add(tooth);
+      }
+    } else if (kind === 'crashfish') {
+      const orbMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 });
+      const spikeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 });
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(2.9, 14, 12), orbMat);
+      g.add(orb);
+      const bigEye = new THREE.Mesh(new THREE.SphereGeometry(1.35, 12, 12), eyeYellow);
+      bigEye.position.set(0, 0.2, 2.25);
+      g.add(bigEye);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), new THREE.MeshBasicMaterial({ color: 0x09090b }));
+      pupil.position.set(0, 0.2, 3.45);
+      g.add(pupil);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        const sp = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.2, 6), spikeMat);
+        sp.position.set(Math.cos(a) * 2.9, Math.sin(a) * 2.9, -0.3);
+        sp.rotation.z = a - Math.PI / 2;
+        g.add(sp);
+      }
+    } else { // ampeel
+      const eelMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, map: textures.scales, roughness: 0.35 });
+      const elecMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const head = new THREE.Mesh(new THREE.SphereGeometry(2.3, 12, 10), eelMat);
+      head.scale.set(1, 0.85, 1.4);
+      g.add(head);
+      [-1.1, 1.1].forEach(ex => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.38, 8, 8), eyeCyan);
+        eye.position.set(ex, 0.4, 2.3);
+        g.add(eye);
+      });
+      for (let i = 1; i <= 7; i++) {
+        const seg = new THREE.Mesh(new THREE.SphereGeometry(Math.max(0.7, 2.1 - i * 0.2), 10, 8), eelMat);
+        seg.scale.set(1, 0.9, 1.6);
+        seg.position.set(0, 0, -i * 2.9);
+        seg.userData.segIdx = i;
+        g.add(seg);
+        if (i % 2 === 1) {
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(2.5 - i * 0.18, 0.16, 6, 14), elecMat);
+          ring.position.set(0, 0, -i * 2.9);
+          ring.userData.elecRing = true;
+          ring.userData.segIdx = i;
+          g.add(ring);
+        }
+      }
+    }
+    return g;
+  }
+
+  function createGiantMesh(kind) {
+    const g = new THREE.Group();
+    if (kind === 'reefback') {
+      const shell = new THREE.Mesh(new THREE.BoxGeometry(22, 6, 30), new THREE.MeshStandardMaterial({ color: 0x1e3a5f, map: textures.rock, roughness: 0.8 }));
+      g.add(shell);
+      const coralMat = new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0x831843, emissiveIntensity: 0.4 });
+      for (let i = 0; i < 6; i++) {
+        const c = new THREE.Mesh(new THREE.ConeGeometry(rand(1.4, 2.8), rand(3, 6), 7), coralMat);
+        c.position.set(rand(-7, 7), 4.5, rand(-10, 10));
+        g.add(c);
+      }
+      for (let t = -2; t <= 2; t++) {
+        const tent = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.25, 22, 6), new THREE.MeshStandardMaterial({ color: 0x0f766e }));
+        tent.position.set(t * 3.8, -1.5, -24);
+        tent.rotation.x = Math.PI / 2;
+        g.add(tent);
+      }
+    } else if (kind === 'whale' || kind === 'orca') {
+      const isOrca = kind === 'orca';
+      const m = new THREE.MeshStandardMaterial({ color: isOrca ? 0x0f172a : 0x1d4ed8, map: textures.shark, roughness: 0.4 });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(6.5, 14, 12), m);
+      body.scale.set(1.0, 0.82, 3.2);
+      g.add(body);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(13, 0.8, 4.5), m);
+      tail.position.set(0, 0, -21);
+      g.add(tail);
+      if (isOrca) {
+        const fin = new THREE.Mesh(new THREE.ConeGeometry(1.8, 6.5, 5), m);
+        fin.position.set(0, 6.5, 1);
+        g.add(fin);
+        const belly = new THREE.Mesh(new THREE.SphereGeometry(5.8, 12, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+        belly.scale.set(0.92, 0.45, 2.5);
+        belly.position.set(0, -3.1, 2);
+        g.add(belly);
+      }
+    } else if (kind === 'manta') {
+      const m = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 });
+      const wing = new THREE.Mesh(new THREE.ConeGeometry(14, 18, 4), m);
+      wing.scale.set(1.3, 0.14, 1);
+      wing.rotation.x = Math.PI / 2;
+      g.add(wing);
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.1, 18, 6), m);
+      tail.rotation.x = Math.PI / 2;
+      tail.position.z = -15;
+      g.add(tail);
+    } else if (kind === 'jelly') {
+      const bell = new THREE.Mesh(new THREE.SphereGeometry(9, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62), new THREE.MeshStandardMaterial({ color: 0xc084fc, transparent: true, opacity: 0.58, emissive: 0x7e22ce, emissiveIntensity: 0.6 }));
+      g.add(bell);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const t = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.12, 19, 6), new THREE.MeshBasicMaterial({ color: 0xe879f9 }));
+        t.position.set(Math.cos(a) * 4.5, -10, Math.sin(a) * 4.5);
+        g.add(t);
+      }
+    } else { // turtle
+      const sh = new THREE.Mesh(new THREE.SphereGeometry(8, 12, 10), new THREE.MeshStandardMaterial({ color: 0x166534, map: textures.rock }));
+      sh.scale.set(1.1, 0.52, 1.35);
+      g.add(sh);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(2.4, 10, 8), new THREE.MeshStandardMaterial({ color: 0x4d7c0f }));
+      head.position.set(0, -0.5, 11.5);
+      g.add(head);
+      [-1, 1].forEach(s => {
+        const fl = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.7, 3.2), new THREE.MeshStandardMaterial({ color: 0x3f6212 }));
+        fl.position.set(s * 9.5, -1, 3.5);
+        fl.rotation.y = -s * 0.35;
+        g.add(fl);
+      });
+    }
+    return g;
+  }
+
+  // Parasites: Belly-first glowing sucker crab & fanged blood-worm!
+  function createParasiteMesh(kind) {
+    const g = new THREE.Group();
+    if (kind === 'crab') {
+      const shellMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, map: textures.chitin, roughness: 0.55 });
+      const bellyGlow = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+      // Swimming belly-first toward submarine!
+      const carapace = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10), shellMat);
+      carapace.scale.set(1.25, 1.05, 0.65);
+      g.add(carapace);
+      // Glowing sucker belly facing +Z (toward sub)
+      const belly = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.25, 0.45, 12), bellyGlow);
+      belly.rotation.x = Math.PI / 2;
+      belly.position.z = 1.25;
+      g.add(belly);
+      const mouthRing = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.18, 6, 12), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
+      mouthRing.position.z = 1.5;
+      g.add(mouthRing);
+      for (let i = 0; i < 6; i++) {
+        const side = i < 3 ? -1 : 1;
+        const row = (i % 3) - 1;
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.12, 3.6, 6), shellMat);
+        leg.position.set(side * 2.5, row * 1.1, 0.5);
+        leg.rotation.z = side * 1.1;
+        leg.rotation.x = 0.5;
+        g.add(leg);
+      }
+    } else {
+      const wormMat = new THREE.MeshStandardMaterial({ color: 0x881337, map: textures.chitin, roughness: 0.5 });
+      const mawMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+      const maw = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.35, 8, 14), mawMat);
+      maw.position.z = 1.4;
+      g.add(maw);
+      for (let t = 0; t < 8; t++) {
+        const a = (t / 8) * Math.PI * 2;
+        const fang = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.85, 5), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        fang.position.set(Math.cos(a) * 1.1, Math.sin(a) * 1.1, 1.85);
+        fang.rotation.x = Math.PI / 2;
+        g.add(fang);
+      }
+      for (let i = 0; i < 5; i++) {
+        const seg = new THREE.Mesh(new THREE.SphereGeometry(1.5 - i * 0.18, 10, 8), wormMat);
+        seg.scale.set(1, 1, 1.35);
+        seg.position.z = -i * 1.9;
+        seg.userData.segIdx = i + 1;
+        g.add(seg);
+      }
+    }
+    return g;
+  }
+
+  // Sculptural 3D Rock with 3D vertex noise + crystals/lava veins
+  function createRockMesh(radius, isBoulder) {
+    const g = new THREE.Group();
+    const geo = new THREE.IcosahedronGeometry(radius, isBoulder ? 2 : 1);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+      const n = 0.78 + 0.38 * Math.sin(vx * 1.7 + vy * 2.3) * Math.cos(vz * 1.9 - vx);
+      pos.setXYZ(i, vx * n, vy * n, vz * n);
+    }
+    geo.computeVertexNormals();
+    const lava = currentDepthCfg.lavaTheme;
+    const mat = new THREE.MeshStandardMaterial({
+      color: lava ? 0x5c3a32 : 0x64748b,
+      map: lava ? textures.lavaRock : textures.rock,
+      roughness: 0.88,
+      metalness: 0.12
+    });
+    const core = new THREE.Mesh(geo, mat);
+    g.add(core);
+
+    if (isBoulder) {
+      const crysMat = new THREE.MeshBasicMaterial({ color: lava ? 0xf97316 : 0x38bdf8 });
+      for (let c = 0; c < 4; c++) {
+        const cr = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.18, radius * 0.58, 5), crysMat);
+        const a = rand(0, Math.PI * 2);
+        cr.position.set(Math.cos(a) * radius * 0.75, rand(-radius * 0.4, radius * 0.5), Math.sin(a) * radius * 0.75);
+        cr.rotation.set(rand(-1, 1), rand(-1, 1), rand(-1, 1));
+        g.add(cr);
+      }
+    }
+    return g;
+  }
+
+  // Anatomical 3D Fish BufferGeometry (not a circle/sphere!)
+  function createAnatomicalFishGeometry(scale = 1) {
+    const verts = new Float32Array([
+      // Nose -> Top/Mid/Bot -> Tail
+      0, 0, 1.4,   0, 0.55, 0.2,   0.38, 0, 0.2,
+      0, 0, 1.4,   -0.38, 0, 0.2,  0, 0.55, 0.2,
+      0, 0, 1.4,   0.38, 0, 0.2,   0, -0.45, 0.2,
+      0, 0, 1.4,   0, -0.45, 0.2,  -0.38, 0, 0.2,
+      // Body to tail base
+      0, 0.55, 0.2,  0, 0, -1.2,   0.38, 0, 0.2,
+      0, 0.55, 0.2,  -0.38, 0, 0.2, 0, 0, -1.2,
+      0, -0.45, 0.2, 0.38, 0, 0.2, 0, 0, -1.2,
+      0, -0.45, 0.2, 0, 0, -1.2,   -0.38, 0, 0.2,
+      // Forked tail fin
+      0, 0, -1.0,  0, 0.7, -1.9,   0, -0.7, -1.9,
+      // Dorsal fin
+      0, 0.45, 0.3, 0, 0.95, -0.35, 0, 0.25, -0.6
+    ].map(v => v * scale));
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  let sharedFishGeo = null;
+  function buildAmbientFishSchools() {
+    sharedFishGeo = createAnatomicalFishGeometry(0.95);
+    const colors = [0x38bdf8, 0xfacc15, 0x34d399, 0xfb7185, 0xa78bfa];
+    for (let s = 0; s < 10; s++) {
+      const mat = new THREE.MeshStandardMaterial({ color: colors[s % colors.length], side: THREE.DoubleSide, roughness: 0.35 });
+      const count = 18;
+      const inst = new THREE.InstancedMesh(sharedFishGeo, mat, count);
+      const offsets = [];
+      for (let i = 0; i < count; i++) {
+        offsets.push({ x: rand(-7, 7), y: rand(-4, 4), z: rand(-8, 8), ph: rand(0, 6.28) });
+      }
+      const grp = { mesh: inst, x: rand(-65, 65), y: rand(-26, 26), z: rand(-260, -30), vx: rand(-6, 6), offsets };
+      scene.add(inst);
+      fishSchools.push(grp);
+    }
+  }
+
+  function buildWaterSnow() {
+    const count = 520;
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = rand(-95, 95);
+      pos[i * 3 + 1] = rand(-55, 55);
+      pos[i * 3 + 2] = rand(-220, 20);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const mat = new THREE.PointsMaterial({
+      size: 0.72,
+      map: textures.snow,
+      transparent: true,
+      opacity: 0.68,
+      depthWrite: false
+    });
+    snowPoints = new THREE.Points(geo, mat);
+    scene.add(snowPoints);
+  }
+
+  function applyDepthTheme(cfg) {
+    if (!scene) return;
+    scene.background = new THREE.Color(cfg.bgColor);
+    scene.fog = new THREE.FogExp2(cfg.fogColor, cfg.fogDensity);
+    hemiLight.color.setHex(cfg.hemiSky);
+    hemiLight.groundColor.setHex(cfg.hemiGround);
+    dirLight.color.setHex(cfg.dirColor);
+    dirLight.intensity = cfg.dirInt;
+  }
+
+  function initThreeJS() {
+    try {
+      if (typeof THREE === 'undefined') return;
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.2, 460);
+      scene.add(camera);
+
+      const wrap = $('canvas-wrap');
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      } catch (e) {
+        renderer = new THREE.WebGLRenderer({ antialias: false });
+      }
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      wrap.innerHTML = '';
+      wrap.appendChild(renderer.domElement);
+
+      // STRICTLY 4 LIGHTS TOTAL (mobile GPU safe)
+      hemiLight = new THREE.HemisphereLight(0x67e8f9, 0x062336, 0.95);
+      scene.add(hemiLight);
+      dirLight = new THREE.DirectionalLight(0xbae6fd, 1.0);
+      dirLight.position.set(18, 45, 25);
+      scene.add(dirLight);
+      headlight = new THREE.SpotLight(0xe0f7ff, 3.2, 230, Math.PI / 4.2, 0.45, 1.1);
+      headlight.position.set(0, -0.4, -1.5);
+      headlight.target.position.set(0, -1, -60);
+      camera.add(headlight);
+      camera.add(headlight.target);
+      cockpitLight = new THREE.PointLight(0x22d3ee, 0.45, 8);
+      cockpitLight.position.set(0, 0.4, -1.0);
+      camera.add(cockpitLight);
+
+      buildProceduralTextures();
+      buildCockpitAndTurret();
+      buildStations();
+      buildAmbientFishSchools();
+      buildWaterSnow();
+      applyDepthTheme(DEPTH_CONFIGS[selectedDepthIdx]);
+
+      window.addEventListener('resize', () => {
+        if (!renderer || !camera) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      dummyObj = new THREE.Object3D();
+      webglReady = true;
+    } catch (err) {
+      console.error('WebGL init error:', err);
+    }
+  }
+
+  /* =========================================================================
+     9. SPAWNERS & COMBAT LOGIC
+     ========================================================================= */
+  function clearDynamicEntities() {
+    [predators, giants, rocks, debrisList, floatingAlgae, parasites, bolts].forEach(arr => {
+      arr.forEach(item => { if (item.mesh && scene) scene.remove(item.mesh); });
+      arr.length = 0;
+    });
+    fishCurrents.forEach(fc => {
+      if (fc.mesh && scene) scene.remove(fc.mesh);
+      if (fc.ribbon && scene) scene.remove(fc.ribbon);
+    });
+    fishCurrents.length = 0;
+  }
+
+  function retreatAllFrontalThreats() {
+    predators.forEach(p => { p.retreating = true; });
+    giants.forEach(g => { g.retreating = true; });
+    rocks.forEach(r => { r.retreating = true; });
+    fishCurrents.forEach(fc => { fc.retreating = true; });
+    floatingAlgae.forEach(a => { a.retreating = true; });
+  }
+
+  function spawnPredator() {
+    if (!webglReady || predators.length >= 3) return;
+    const pool = currentDepthCfg.predatorPool;
+    const kind = pool[Math.floor(Math.random() * pool.length)];
+    const mesh = createPredatorMesh(kind);
+    const x = sub.x + rand(-48, 48);
+    const y = sub.y + rand(-22, 22);
+    const z = -rand(285, 330);
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+
+    // NO SOUND on spawn! Predators attack in eerie silence.
+    const speedMult = currentDepthCfg.predatorSpeedMult * (0.95 + currentContract.lure * 0.08);
+    predators.push({
+      kind, mesh, x, y, z,
+      vx: 0, vy: 0,
+      speed: rand(88, 122) * speedMult,
+      lockedDir: false,
+      lockVx: 0, lockVy: 0,
+      radius: kind === 'crashfish' ? 4.2 : 5.6,
+      dmg: Math.round(rand(22, 34) * (1 + currentDepthCfg.id * 0.14)),
+      hit: false, dodged: false, retreating: false, phase: rand(0, 6.28)
+    });
+  }
+
+  function spawnGiant() {
+    if (!webglReady || giants.length >= 2) return;
+    const kinds = ['reefback', 'whale', 'orca', 'manta', 'jelly', 'turtle'];
+    const kind = kinds[Math.floor(Math.random() * kinds.length)];
+    const mesh = createGiantMesh(kind);
+    const fromL = Math.random() < 0.5;
+    const x = sub.x + (fromL ? -95 : 95);
+    const y = sub.y + rand(-24, 24);
+    const z = -rand(260, 320);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = fromL ? Math.PI * 0.42 : -Math.PI * 0.42;
+    scene.add(mesh);
+    giants.push({
+      kind, mesh, x, y, z,
+      vx: fromL ? rand(8, 15) : -rand(8, 15),
+      radius: 10.5, dmg: 26, hit: false, retreating: false
+    });
+  }
+
+  function spawnRock() {
+    if (!webglReady || rocks.length >= 12) return;
+    const isBoulder = Math.random() < 0.48;
+    const radius = isBoulder ? rand(3.2, 5.2) : rand(1.4, 2.3);
+    const mesh = createRockMesh(radius, isBoulder);
+    let x, y, z, vx, vy, vz;
+
+    if (isBoulder) {
+      // Side boulder aimed to genuinely intercept submarine!
+      const fromLeft = Math.random() < 0.5;
+      const tIntercept = rand(2.1, 3.3);
+      z = -(sub.speed * tIntercept + rand(18, 42));
+      const targetX = sub.x + sub.vx * tIntercept * 0.45 + rand(-6, 6);
+      const targetY = sub.y + sub.vy * tIntercept * 0.45 + rand(-5, 5);
+      x = fromLeft ? targetX - rand(58, 86) : targetX + rand(58, 86);
+      y = targetY + rand(-6, 6);
+      vx = (targetX - x) / tIntercept;
+      vy = (targetY - y) / tIntercept;
+      vz = rand(6, 14);
+    } else {
+      // Floating pebble right ahead
+      x = sub.x + rand(-22, 22);
+      y = sub.y + rand(-14, 14);
+      z = -rand(165, 245);
+      vx = rand(-1.5, 1.5);
+      vy = rand(-1.0, 1.0);
+      vz = rand(0, 4);
+    }
+
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+    rocks.push({
+      mesh, isBoulder, radius,
+      x, y, z, px: x, py: y, pz: z,
+      vx, vy, vz,
+      rx: rand(-1.8, 1.8), ry: rand(-1.8, 1.8),
+      dmg: isBoulder ? rand(26, 38) : rand(11, 18),
+      hit: false, dodged: false, retreating: false
+    });
+  }
+
+  function spawnRockDebris(x, y, z, count) {
+    const lava = currentDepthCfg.lavaTheme;
+    const mat = new THREE.MeshStandardMaterial({ color: lava ? 0x7c2d12 : 0x94a3b8, roughness: 0.85 });
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(new THREE.DodecahedronGeometry(rand(0.4, 1.1), 0), mat);
+      m.position.set(x, y, z);
+      scene.add(m);
+      debrisList.push({
+        mesh: m,
+        vx: rand(-24, 24), vy: rand(-18, 22), vz: rand(-12, 26),
+        life: rand(0.7, 1.35)
+      });
+    }
+  }
+
+  function spawnFishCurrent() {
+    if (!webglReady || fishCurrents.length >= 2) return;
+    const types = [
+      { name: 'Поток Барракуд', color: 0xf97316, dmg: 10 },
+      { name: 'Течение Кусак', color: 0xef4444, dmg: 12 },
+      { name: 'Вихрь Электро-сардин', color: 0xfacc15, dmg: 14 }
+    ];
+    const cfg = types[Math.floor(Math.random() * types.length)];
+    const count = 135;
+    const mat = new THREE.MeshStandardMaterial({ color: cfg.color, emissive: cfg.color, emissiveIntensity: 0.25, side: THREE.DoubleSide });
+    const inst = new THREE.InstancedMesh(sharedFishGeo, mat, count);
+    const items = [];
+    for (let i = 0; i < count; i++) {
+      items.push({
+        ox: rand(-9, 9), oy: rand(-6, 6), oz: rand(-34, 34),
+        sp: rand(14, 24), ph: rand(0, 6.28)
+      });
+    }
+    const ribbon = new THREE.Mesh(
+      new THREE.CylinderGeometry(7.2, 7.2, 72, 12, 1, true),
+      new THREE.MeshBasicMaterial({ color: cfg.color, transparent: true, opacity: 0.12, side: THREE.DoubleSide })
+    );
+    ribbon.rotation.x = Math.PI / 2;
+
+    const x = sub.x + rand(-24, 24);
+    const y = sub.y + rand(-14, 14);
+    const z = -rand(240, 290);
+    ribbon.position.set(x, y, z);
+    scene.add(inst, ribbon);
+
+    fishCurrents.push({
+      name: cfg.name, mesh: inst, ribbon, items,
+      x, y, z, dmg: cfg.dmg, tick: 0,
+      dodged: false, hitAny: false, retreating: false
+    });
+  }
+
+  function spawnFloatingAlgae() {
+    if (!webglReady || floatingAlgae.length >= 4) return;
+    const g = new THREE.Group();
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, side: THREE.DoubleSide, roughness: 0.6 });
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0x86efac });
+    for (let i = 0; i < 6; i++) {
+      const blade = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 5.2), leafMat);
+      blade.position.set(rand(-1.8, 1.8), rand(-1.5, 1.5), rand(-1, 1));
+      blade.rotation.set(rand(-0.6, 0.6), rand(0, 3.14), rand(-0.6, 0.6));
+      g.add(blade);
+    }
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), bulbMat);
+    g.add(bulb);
+
+    const x = sub.x + rand(-18, 18);
+    const y = sub.y + rand(-11, 11);
+    const z = -rand(165, 225);
+    g.position.set(x, y, z);
+    scene.add(g);
+    floatingAlgae.push({ mesh: g, x, y, z, hit: false, retreating: false });
+  }
+
+  function spawnParasiteWave(count, isAbandoned) {
+    retreatAllFrontalThreats();
+    Sound.siren();
+    $('alert-vignette').style.opacity = '1';
+    $('parasite-banner').style.display = 'block';
+    $('status-banner').style.display = 'none';
+    setTurretMode(true);
+
+    for (let i = 0; i < count; i++) {
+      const sideRoll = i % 3; // 0 = left, 1 = right, 2 = front
+      const sideName = sideRoll === 0 ? 'ЛЕВО' : (sideRoll === 1 ? 'ПРАВО' : 'ПЕРЕД');
+      const ang = sideRoll === 0 ? rand(0.95, 1.48) : (sideRoll === 1 ? rand(-1.48, -0.95) : rand(-0.42, 0.42));
+      const dist = rand(65, 115) + i * 16;
+      const kind = (isAbandoned && i % 2 === 0) ? 'crab' : (Math.random() < 0.55 ? 'crab' : 'worm');
+      const mesh = createParasiteMesh(kind);
+      const x = sub.x - Math.sin(ang) * dist;
+      const y = sub.y + rand(-10, 10);
+      const z = -Math.cos(ang) * dist;
+      mesh.position.set(x, y, z);
+      scene.add(mesh);
+
+      const hp = (kind === 'crab' ? 48 : 38) + currentDepthCfg.id * 12;
+      parasites.push({
+        kind, sideName, mesh, x, y, z,
+        ang, dist,
+        hp, maxHp: hp,
+        speed: rand(12, 18) + currentDepthCfg.id * 2,
+        latched: false,
+        latchX: -Math.sin(ang) * 7.2,
+        latchY: rand(-2.2, 2.2),
+        latchZ: -Math.cos(ang) * 7.2,
+        phase: rand(0, 6.28)
+      });
+    }
+  }
+
+  function beginAbandonedCombat() {
+    gameState = 'ABANDONED_COMBAT';
+    const count = 4 + currentDepthCfg.id + Math.floor(currentContract.paraBonus / 2);
+    spawnParasiteWave(count, true);
+    showToast('🦀 ЗАСАДА НА СТАНЦИИ! Отбей всех паразитов, чтобы открыть терминал!');
+  }
+
+  function fireCannon() {
+    const rateLvl = saveData.upgrades.cannon;
+    turret.fireCooldown = [0.22, 0.18, 0.145, 0.115][rateLvl];
+    turret.altBarrel = !turret.altBarrel;
+    if (turret.altBarrel) {
+      turret.recoilL = 0.42;
+      if (flashL) flashL.visible = true;
+    } else {
+      turret.recoilR = 0.42;
+      if (flashR) flashR.visible = true;
+    }
+    Sound.laser();
+
+    const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(turret.pitch, turret.yaw, 0, 'YXZ')).normalize();
+    const sideOffset = new THREE.Vector3(turret.altBarrel ? -1.15 : 1.15, -0.7, -1.8)
+      .applyEuler(new THREE.Euler(turret.pitch, turret.yaw, 0, 'YXZ'));
+
+    const boltGeo = new THREE.CylinderGeometry(0.16, 0.16, 2.6, 6);
+    boltGeo.rotateX(Math.PI / 2);
+    const boltMat = new THREE.MeshBasicMaterial({ color: rateLvl >= 2 ? 0xf97316 : 0x38bdf8 });
+    const mesh = new THREE.Mesh(boltGeo, boltMat);
+    mesh.position.set(sub.x + sideOffset.x, sub.y + sideOffset.y, sideOffset.z);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), dir);
+    scene.add(mesh);
+
+    bolts.push({
+      mesh,
+      x: mesh.position.x, y: mesh.position.y, z: mesh.position.z,
+      vx: dir.x * 165, vy: dir.y * 165, vz: dir.z * 165,
+      dmg: 22 + rateLvl * 9,
+      homingTarget: saveData.upgrades.autoAim >= 3 ? turret.lockedParasite : null,
+      life: 1.4
+    });
+  }
+
+  /* =========================================================================
+     10. DAMAGE, SWEPT COLLISION & MISSION FLOW
+     ========================================================================= */
+  function distPointToSegment3D(px, py, pz, ax, ay, az, bx, by, bz) {
+    const abx = bx - ax, aby = by - ay, abz = bz - az;
+    const apx = px - ax, apy = py - ay, apz = pz - az;
+    const abLenSq = abx * abx + aby * aby + abz * abz;
+    const t = abLenSq > 1e-6 ? clamp((apx * abx + apy * aby + apz * abz) / abLenSq, 0, 1) : 0;
+    const cx = ax + abx * t, cy = ay + aby * t, cz = az + abz * t;
+    return Math.hypot(px - cx, py - cy, pz - cz);
+  }
+
+  function applyDamage(amount, part = 'random', isSoft = false) {
+    const armorMult = [1.0, 0.82, 0.66, 0.52][saveData.upgrades.armor];
+    const dmg = amount * armorMult;
+
+    if (part === 'random') {
+      const r = Math.random();
+      part = r < 0.42 ? 'bow' : (r < 0.78 ? 'hull' : 'eng');
+    }
+    sub[part] = Math.max(0, sub[part] - dmg);
+    sub.cargo = Math.max(0, sub.cargo - dmg * 0.34 * currentContract.fragile);
+
+    if (!isSoft) {
+      sub.shake = Math.min(1.6, sub.shake + 0.65);
+      $('damage-vignette').style.opacity = '0.85';
+      setTimeout(() => { $('damage-vignette').style.opacity = '0'; }, 170);
+      Sound.thud(dmg > 18);
+    }
+
+    if (sub.bow <= 0 || sub.hull <= 0 || sub.eng <= 0) {
+      triggerGameOver('💀 КОРПУС РАЗРУШЕН', `Критическая пробоина в отсеке (${part === 'bow' ? 'НОС' : part === 'hull' ? 'КОРПУС' : 'ДВИГАТЕЛЬ'}). Пройдено ${Math.round(sub.distTraveled)} из ${currentContract.dist} м.`);
+    } else if (sub.cargo <= 0) {
+      triggerGameOver('📦 ГРУЗ УНИЧТОЖЕН', `Контейнер «${currentContract.cargo}» не выдержал ударов. Контракт провален.`);
+    }
+  }
+
+  function startMission(contractId) {
+    currentContract = ALL_CONTRACTS[contractId] || ALL_CONTRACTS[0];
+    currentDepthCfg = DEPTH_CONFIGS[currentContract.depthIdx];
+    selectedContractId = currentContract.id;
+    selectedDepthIdx = currentContract.depthIdx;
+
+    clearDynamicEntities();
+    $('algae-layer').innerHTML = '';
+    $('algae-layer').style.display = 'none';
+    algaeLeaves = [];
+    $('btn-wiper').style.display = 'none';
+    $('modal-layer').style.display = 'none';
+    $('parasite-banner').style.display = 'none';
+    $('status-banner').style.display = 'none';
+    $('alert-vignette').style.opacity = '0';
+
+    Object.assign(sub, {
+      x: 0, y: 0, vx: 0, vy: 0, pitch: 0, roll: 0,
+      speed: 0, bow: 100, hull: 100, eng: 100,
+      cargo: 100, fuel: 100, turbo: 100,
+      turboOn: false, lightsOn: true, repairing: false,
+      distTraveled: 0, abandonedTriggered: false, abandonedDone: false,
+      bonusScore: 0, shake: 0, safeCooldown: 3.5,
+      nextParasiteAt: currentContract.dist * rand(0.24, 0.34)
+    });
+
+    turret.yaw = turret.targetYaw = 0;
+    turret.pitch = turret.targetPitch = 0;
+    setTurretMode(false);
+    serviceAction = null;
+
+    if (webglReady) {
+      applyDepthTheme(currentDepthCfg);
+      if (headlight) headlight.intensity = 3.2;
+      startStationGroup.visible = true;
+      startStationGroup.position.set(0, 0, -4);
+      startDoorL.position.x = -10.1;
+      startDoorR.position.x = 10.1;
+      abandonedStationGroup.visible = false;
+      destStationGroup.visible = false;
+    }
+
+    $('route-title').textContent = currentContract.route;
+    $('hud').style.display = 'block';
+    $('crosshair').style.display = 'block';
+    showScreen(null);
+
+    gameState = 'LAUNCHING';
+    Sound.door();
+    showToast(`🚪 Открытие шлюза • Контракт #${currentContract.id + 1}: ${currentContract.cargo}`);
+  }
+
+  function triggerVictory() {
+    gameState = 'VICTORY';
+    setTurretMode(false);
+    $('hud').style.display = 'none';
+    $('crosshair').style.display = 'none';
+    $('lock-box').style.display = 'none';
+    Sound.success();
+
+    const cargoMult = 0.5 + 0.5 * (sub.cargo / 100);
+    const earned = Math.round(currentContract.reward * cargoMult + sub.bonusScore * 0.12);
+    saveData.credits += earned;
+    if (!saveData.completed.includes(currentContract.id)) saveData.completed.push(currentContract.id);
+    if (currentContract.id + 1 > saveData.unlockedContract && currentContract.id + 1 < ALL_CONTRACTS.length) {
+      saveData.unlockedContract = currentContract.id + 1;
+    }
+    persistSave();
+
+    const hasNext = currentContract.id + 1 < ALL_CONTRACTS.length;
+    $('btn-next-mission').style.display = hasNext ? 'inline-block' : 'none';
+    $('victory-details').innerHTML = `
+      Контракт <b>#${currentContract.id + 1}: ${currentContract.cargo}</b> доставлен!<br>
+      Сохранность груза: <b style="color:#4ade80">${Math.ceil(sub.cargo)}%</b> • Остаток топлива: <b>${Math.ceil(sub.fuel)}%</b><br>
+      Начислено: <b style="color:#fde68a">+${earned} ¢</b> (Баланс: ${saveData.credits} ¢)
+      ${hasNext ? `<br><span style="color:#38bdf8">🔓 Открыт Рейс #${currentContract.id + 2}!</span>` : '<br><span style="color:#fbbf24">🏆 Все 12 контрактов пройдены!</span>'}
+    `;
+    showScreen('screen-victory');
+  }
+
+  function triggerGameOver(title, details) {
+    gameState = 'GAMEOVER';
+    setTurretMode(false);
+    $('hud').style.display = 'none';
+    $('crosshair').style.display = 'none';
+    $('lock-box').style.display = 'none';
+    $('modal-layer').style.display = 'none';
+    $('alert-vignette').style.opacity = '0';
+    Sound.thud(true);
+
+    $('gameover-title').textContent = title;
+    $('gameover-details').textContent = details;
+    showScreen('screen-gameover');
+  }
+
+  function returnToMenu() {
+    gameState = 'MENU';
+    setTurretMode(false);
+    clearDynamicEntities();
+    $('algae-layer').innerHTML = '';
+    $('algae-layer').style.display = 'none';
+    algaeLeaves = [];
+    $('hud').style.display = 'none';
+    $('crosshair').style.display = 'none';
+    $('lock-box').style.display = 'none';
+    $('modal-layer').style.display = 'none';
+    $('alert-vignette').style.opacity = '0';
+    if (webglReady) {
+      startStationGroup.visible = true;
+      startStationGroup.position.set(0, 0, -4);
+      startDoorL.position.x = -10.1;
+      startDoorR.position.x = 10.1;
+      abandonedStationGroup.visible = false;
+      destStationGroup.visible = false;
+    }
+    renderMenuUI();
+    showScreen('screen-menu');
+  }
+
+  /* =========================================================================
+     11. SONAR RADAR RENDERER
+     ========================================================================= */
+  const sonarCanvas = $('sonar-canvas');
+  const sonarCtx = sonarCanvas.getContext('2d');
+  let sonarSweep = 0;
+
+  function drawSonar(dt) {
+    sonarSweep = (sonarSweep + dt * 2.2) % (Math.PI * 2);
+    const w = sonarCanvas.width, h = sonarCanvas.height, cx = w / 2, cy = h / 2, r = w / 2 - 4;
+    sonarCtx.clearRect(0, 0, w, h);
+
+    sonarCtx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+    sonarCtx.lineWidth = 1;
+    [0.33, 0.66, 1.0].forEach(k => {
+      sonarCtx.beginPath();
+      sonarCtx.arc(cx, cy, r * k, 0, Math.PI * 2);
+      sonarCtx.stroke();
+    });
+    sonarCtx.beginPath();
+    sonarCtx.moveTo(cx, 4); sonarCtx.lineTo(cx, h - 4);
+    sonarCtx.moveTo(4, cy); sonarCtx.lineTo(w - 4, cy);
+    sonarCtx.stroke();
+
+    // Sweep line
+    sonarCtx.strokeStyle = 'rgba(34, 211, 238, 0.75)';
+    sonarCtx.beginPath();
+    sonarCtx.moveTo(cx, cy);
+    sonarCtx.lineTo(cx + Math.cos(sonarSweep) * r, cy + Math.sin(sonarSweep) * r);
+    sonarCtx.stroke();
+
+    const scale = r / 360;
+    const plot = (dx, dz, col, size, shape = 'dot') => {
+      const px = cx + dx * scale;
+      const py = cy + dz * scale;
+      if (Math.hypot(px - cx, py - cy) > r - 2) return;
+      sonarCtx.fillStyle = col;
+      if (shape === 'sq') sonarCtx.fillRect(px - size, py - size, size * 2, size * 2);
+      else {
+        sonarCtx.beginPath();
+        sonarCtx.arc(px, py, size, 0, Math.PI * 2);
+        sonarCtx.fill();
+      }
+    };
+
+    predators.forEach(p => { if (!p.retreating) plot(p.x - sub.x, p.z, '#ef4444', 3.4); });
+    giants.forEach(g => { if (!g.retreating) plot(g.x - sub.x, g.z, '#38bdf8', 3.8); });
+    rocks.forEach(rk => { if (!rk.retreating) plot(rk.x - sub.x, rk.z, rk.isBoulder ? '#a8a29e' : '#cbd5e1', rk.isBoulder ? 2.6 : 1.7, 'sq'); });
+    fishCurrents.forEach(fc => { if (!fc.retreating) plot(fc.x - sub.x, fc.z, '#f97316', 3.5); });
+    floatingAlgae.forEach(a => { if (!a.retreating) plot(a.x - sub.x, a.z, '#22c55e', 2.2); });
+    parasites.forEach(p => plot((p.x - sub.x) * 2.5, p.z * 2.5, '#f43f5e', 3.2));
+
+    // Player dot
+    sonarCtx.fillStyle = '#ffffff';
+    sonarCtx.beginPath();
+    sonarCtx.arc(cx, cy, 2.8, 0, Math.PI * 2);
+    sonarCtx.fill();
+  }
+
+  /* =========================================================================
+     12. MAIN DELTA-TIME LOOP (60 / 90 / 120 / 144 HZ)
+     ========================================================================= */
+  let dummyObj = null;
+  let lastTime = performance.now();
+
+  function tick(now) {
+    requestAnimationFrame(tick);
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+
+    if (!webglReady) return;
+
+    if (gameState === 'MENU' || gameState === 'VICTORY' || gameState === 'GAMEOVER') {
+      const t = now * 0.0005;
+      camera.position.set(Math.sin(t) * 2.2, Math.cos(t * 0.8) * 1.1, 4);
+      camera.rotation.set(0, Math.sin(t * 0.6) * 0.08, 0);
+      cockpitGroup.visible = true;
+      turretGroup.visible = false;
+      renderer.render(scene, camera);
+      return;
+    }
+
+    if (gameState === 'PAUSED') {
+      renderer.render(scene, camera);
+      return;
+    }
+
+    // --- Abandoned Service Progress ---
+    if (gameState === 'ABANDONED_SERVICE' && serviceAction) {
+      serviceAction.timer += dt;
+      const pct = clamp((serviceAction.timer / serviceAction.dur) * 100, 0, 100);
+      $('svc-progress-fill').style.width = pct + '%';
+      if (serviceAction.timer >= serviceAction.dur) {
+        if (serviceAction.type === 'fuel') {
+          sub.fuel = 100;
+          showToast('⛽ Топливные баки заполнены на 100%!');
+        } else {
+          sub.bow = sub.hull = sub.eng = 100;
+          showToast('🔧 Все 3 отсека отремонтированы на 100%!');
+        }
+        Sound.success();
+        serviceAction = null;
+        $('svc-progress-wrap').style.display = 'none';
+        updateHUD();
+      }
+    }
+
+    // --- Auto-wiper & Cooldown ---
+    if (wiperCooldown > 0) wiperCooldown -= dt;
+    if (algaeLeaves.length > 0 && saveData.upgrades.wiper > 0 && autoWiperTimer > 0) {
+      autoWiperTimer -= dt;
+      if (autoWiperTimer <= 0) clearAllAlgae();
+    }
+
+    // --- Auto-return to helm after clearing parasites ---
+    if (returnToHelmTimer > 0) {
+      returnToHelmTimer -= dt;
+      if (returnToHelmTimer <= 0) {
+        setTurretMode(false);
+        $('status-banner').style.display = 'none';
+      }
+    }
+
+    // --- Movement & Speed based on State ---
+    const engUpgrade = saveData.upgrades.engine;
+    const baseCruise = (23 + engUpgrade * 3.5) * currentContract.heavy * (sub.eng < 45 ? 0.72 : 1.0);
+    const fuelUpgrade = saveData.upgrades.fuel;
+    const fuelMult = [1.0, 0.78, 0.63, 0.51][fuelUpgrade];
+
+    // Steering inputs
+    let ix = input.joyX;
+    let iy = input.joyY;
+    if (input.keys['KeyA'] || input.keys['ArrowLeft']) ix -= 1;
+    if (input.keys['KeyD'] || input.keys['ArrowRight']) ix += 1;
+    if (input.keys['KeyW'] || input.keys['ArrowUp']) iy += 1;
+    if (input.keys['KeyS'] || input.keys['ArrowDown']) iy -= 1;
+    ix = clamp(ix, -1, 1);
+    iy = clamp(iy, -1, 1);
+
+    if (gameState === 'LAUNCHING') {
+      // Open doors and exit hangar
+      startDoorL.position.x = lerp(startDoorL.position.x, -26, dt * 1.9);
+      startDoorR.position.x = lerp(startDoorR.position.x, 26, dt * 1.9);
+      sub.speed = lerp(sub.speed, baseCruise * 0.85, dt * 1.4);
+      startStationGroup.position.z += sub.speed * dt;
+      if (startStationGroup.position.z > 62) {
+        startStationGroup.visible = false;
+        gameState = 'VOYAGE';
+        showToast('🌊 Выход в открытый океан!');
+      }
+    } else if (gameState === 'VOYAGE' || gameState === 'APPROACH') {
+      if (sub.safeCooldown > 0) sub.safeCooldown -= dt;
+
+      // Turbo & Fuel
+      if (sub.turboOn && sub.turbo > 0 && sub.fuel > 0) {
+        sub.turbo = Math.max(0, sub.turbo - 22 * dt);
+        if (sub.turbo <= 0) sub.turboOn = false;
+      } else {
+        sub.turbo = Math.min(100, sub.turbo + (10 + engUpgrade * 3) * dt);
+      }
+      $('boost-vignette').style.opacity = sub.turboOn ? '0.85' : '0';
+
+      const targetSpeed = baseCruise * (sub.turboOn ? 1.65 : 1.0) * (sub.repairing ? 0.62 : 1.0);
+      sub.speed = lerp(sub.speed, targetSpeed, dt * 2.5);
+
+      const engDmgBurn = sub.eng < 65 ? 1.35 : 1.0;
+      const turboBurn = sub.turboOn ? 2.4 : 1.0;
+      sub.fuel = Math.max(0, sub.fuel - 0.92 * fuelMult * engDmgBurn * turboBurn * dt);
+      if (sub.fuel <= 0) {
+        triggerGameOver('⛽ ТОПЛИВО ИСЧЕРПАНО', `«Циклоп» обесточен на глубине ${currentDepthCfg.depth} м. Заправляйся на заброшенной станции или улучши баки в магазине.`);
+        return;
+      }
+
+      // Field repair
+      if (sub.repairing) {
+        const rate = 6.5 * dt;
+        sub.bow = Math.min(100, sub.bow + rate);
+        sub.hull = Math.min(100, sub.hull + rate);
+        sub.eng = Math.min(100, sub.eng + rate);
+        if (sub.bow >= 100 && sub.hull >= 100 && sub.eng >= 100) {
+          sub.repairing = false;
+          showToast('✅ Аварийный ремонт завершён!');
+        }
+      }
+
+      // Distance progress
+      sub.distTraveled += sub.speed * dt;
+
+      // Steer when at helm
+      if (!turret.active) {
+        const agility = (26 + engUpgrade * 4.5) * (sub.turboOn ? 1.15 : 1.0);
+        sub.vx = lerp(sub.vx, ix * agility, dt * 5.2);
+        sub.vy = lerp(sub.vy, iy * agility * 0.78, dt * 5.2);
+      } else {
+        sub.vx = lerp(sub.vx, 0, dt * 3);
+        sub.vy = lerp(sub.vy, 0, dt * 3);
+      }
+      sub.x = clamp(sub.x + sub.vx * dt, -52, 52);
+      sub.y = clamp(sub.y + sub.vy * dt, -26, 26);
+
+      // 50% Abandoned Station Check
+      if (!sub.abandonedTriggered && !sub.abandonedDone && sub.distTraveled >= currentContract.dist * 0.5) {
+        sub.abandonedTriggered = true;
+        retreatAllFrontalThreats();
+        abandonedStationGroup.visible = true;
+        abandonedStationGroup.position.set(sub.x, sub.y - 2, -55);
+        gameState = 'ABANDONED_PROMPT';
+        $('modal-layer').style.display = 'flex';
+        $('abandoned-prompt-card').style.display = 'block';
+        $('abandoned-service-card').style.display = 'none';
+      }
+
+      // Mid-voyage Parasite Ambush Trigger (strictly outside approach/abandoned)
+      if (gameState === 'VOYAGE' && sub.safeCooldown <= 0 && sub.distTraveled >= sub.nextParasiteAt && sub.distTraveled < currentContract.dist - 310) {
+        sub.nextParasiteAt = sub.distTraveled + currentContract.dist * rand(0.36, 0.48);
+        gameState = 'PARASITE_STOP';
+        const waveCount = 3 + Math.floor(currentDepthCfg.id * 0.8) + Math.floor(currentContract.paraBonus * 0.5);
+        spawnParasiteWave(waveCount, false);
+      }
+
+      // Destination Approach (last 260m)
+      const distRem = currentContract.dist - sub.distTraveled;
+      if (gameState === 'VOYAGE' && distRem <= 260) {
+        gameState = 'APPROACH';
+        retreatAllFrontalThreats();
+        destStationGroup.visible = true;
+        destStationGroup.position.set(0, 0, -distRem);
+        showToast('🏁 Станция назначения впереди! Заходим на стыковку.');
+      }
+      if (gameState === 'APPROACH') {
+        destStationGroup.position.z = -(currentContract.dist - sub.distTraveled);
+        if (distRem <= 34) {
+          gameState = 'DOCKING';
+          setTurretMode(false);
+          Sound.door();
+        }
+      }
+    } else if (gameState === 'PARASITE_STOP' || gameState === 'ABANDONED_COMBAT' || gameState === 'ABANDONED_PROMPT' || gameState === 'ABANDONED_SERVICE') {
+      // Full smooth stop during parasite defense & abandoned station!
+      sub.turboOn = false;
+      $('boost-vignette').style.opacity = '0';
+      sub.speed = lerp(sub.speed, 0, dt * 4.5);
+      sub.vx = lerp(sub.vx, 0, dt * 4.5);
+      sub.vy = lerp(sub.vy, 0, dt * 4.5);
+    } else if (gameState === 'DOCKING') {
+      sub.speed = lerp(sub.speed, 16, dt * 2.5);
+      sub.x = lerp(sub.x, 0, dt * 2.4);
+      sub.y = lerp(sub.y, 0, dt * 2.4);
+      sub.distTraveled += sub.speed * dt;
+      destStationGroup.position.z = -(currentContract.dist - sub.distTraveled);
+      if (destStationGroup.position.z >= 14) {
+        triggerVictory();
+        return;
+      }
+    }
+
+    // --- Turret Aiming, Auto-Aim Lock & Firing ---
+    if (turret.active) {
+      // Joystick rotates turret too
+      if (Math.abs(ix) > 0.05 || Math.abs(iy) > 0.05) {
+        turret.targetYaw = clamp(turret.targetYaw - ix * 2.1 * dt, -Math.PI * 0.62, Math.PI * 0.62);
+        turret.targetPitch = clamp(turret.targetPitch + iy * 1.6 * dt, -0.58, 0.58);
+        updateTurretDirButtons();
+      }
+
+      // Auto-aim logic (shop upgrade)
+      turret.lockedParasite = null;
+      const aimLvl = saveData.upgrades.autoAim;
+      if (aimLvl > 0 && parasites.length > 0) {
+        let best = null, bestScore = 999;
+        const aimDir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(turret.pitch, turret.yaw, 0, 'YXZ'));
+        parasites.forEach(p => {
+          const toP = new THREE.Vector3(p.x - sub.x, p.y - sub.y, p.z).normalize();
+          const ang = aimDir.angleTo(toP);
+          const maxCone = [0, 0.42, 0.72, 1.05][aimLvl];
+          if (ang < maxCone && ang < bestScore) {
+            bestScore = ang;
+            best = p;
+          }
+        });
+        turret.lockedParasite = best;
+        if (best) {
+          const dx = best.x - sub.x, dy = best.y - sub.y, dz = best.z;
+          const desiredYaw = clamp(Math.atan2(-dx, -dz), -Math.PI * 0.62, Math.PI * 0.62);
+          const desiredPitch = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -0.58, 0.58);
+          const pull = aimLvl === 1 ? 2.2 : (aimLvl === 2 ? 6.5 : 9.5);
+          turret.targetYaw = lerp(turret.targetYaw, desiredYaw, dt * pull);
+          turret.targetPitch = lerp(turret.targetPitch, desiredPitch, dt * pull);
+
+          // Project lock box to screen
+          const proj = new THREE.Vector3(best.x, best.y, best.z).project(camera);
+          if (proj.z < 1) {
+            $('lock-box').style.display = 'block';
+            $('lock-box').style.left = ((proj.x * 0.5 + 0.5) * window.innerWidth) + 'px';
+            $('lock-box').style.top = ((-proj.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+          } else {
+            $('lock-box').style.display = 'none';
+          }
+        } else {
+          $('lock-box').style.display = 'none';
+        }
+      } else {
+        $('lock-box').style.display = 'none';
+      }
+
+      turret.yaw = lerp(turret.yaw, turret.targetYaw, dt * 11);
+      turret.pitch = lerp(turret.pitch, turret.targetPitch, dt * 11);
+
+      if (turret.fireCooldown > 0) turret.fireCooldown -= dt;
+      if (input.firing && turret.fireCooldown <= 0) fireCannon();
+    }
+
+    // Recoil & muzzle flashes
+    turret.recoilL = Math.max(0, turret.recoilL - dt * 3.5);
+    turret.recoilR = Math.max(0, turret.recoilR - dt * 3.5);
+    if (barrelL) barrelL.position.z = -1.75 + turret.recoilL;
+    if (barrelR) barrelR.position.z = -1.75 + turret.recoilR;
+    if (flashL && turret.recoilL < 0.28) flashL.visible = false;
+    if (flashR && turret.recoilR < 0.28) flashR.visible = false;
+
+    // --- Spawning Frontal Hazards ONLY during active VOYAGE ---
+    if (gameState === 'VOYAGE' && sub.safeCooldown <= 0 && (currentContract.dist - sub.distTraveled) > 290) {
+      predTimer -= dt;
+      if (predTimer <= 0) {
+        spawnPredator();
+        predTimer = (currentDepthCfg.predatorRate / currentContract.lure) * rand(0.75, 1.25);
+      }
+      giantTimer -= dt;
+      if (giantTimer <= 0) {
+        spawnGiant();
+        giantTimer = rand(11, 18);
+      }
+      rockTimer -= dt;
+      if (rockTimer <= 0) {
+        spawnRock();
+        rockTimer = (currentDepthCfg.rockRate / currentContract.rocks) * rand(0.7, 1.25);
+      }
+      currentTimer -= dt;
+      if (currentTimer <= 0) {
+        spawnFishCurrent();
+        currentTimer = rand(14, 22);
+      }
+      algaeTimer -= dt;
+      if (algaeTimer <= 0) {
+        spawnFloatingAlgae();
+        algaeTimer = rand(12, 20);
+      }
+    }
+
+    // --- Update Predators (4-phase fast AI with trajectory lock at 58m) ---
+    for (let i = predators.length - 1; i >= 0; i--) {
+      const p = predators[i];
+      p.phase += dt * 7;
+      if (p.retreating) {
+        p.z -= 75 * dt;
+        p.y += 14 * dt;
+      } else {
+        const approachSpeed = p.z < -150 ? p.speed * 0.55 : p.speed;
+        p.z += (approachSpeed + sub.speed) * dt;
+        if (!p.lockedDir && p.z < -58) {
+          const dx = sub.x - p.x, dy = sub.y - p.y;
+          p.vx = lerp(p.vx, clamp(dx * 1.45, -24, 24), dt * 3.2);
+          p.vy = lerp(p.vy, clamp(dy * 1.45, -18, 18), dt * 3.2);
+        } else if (!p.lockedDir) {
+          p.lockedDir = true;
+          p.lockVx = p.vx * 0.55;
+          p.lockVy = p.vy * 0.55;
+        }
+        p.x += (p.lockedDir ? p.lockVx : p.vx) * dt;
+        p.y += (p.lockedDir ? p.lockVy : p.vy) * dt;
+
+        // Collision check
+        if (!p.hit && Math.abs(p.z) < 7.5 && Math.hypot(p.x - sub.x, p.y - sub.y) < p.radius + 3.2) {
+          p.hit = true;
+          applyDamage(p.dmg);
+          sub.vx += (sub.x - p.x) * 2.5;
+        } else if (!p.hit && !p.dodged && p.z > 8 && Math.hypot(p.x - sub.x, p.y - sub.y) < 18) {
+          p.dodged = true;
+          sub.bonusScore += 160;
+          showToast('⚡ Уклонение от хищника! +160');
+        }
+      }
+      p.mesh.position.set(p.x, p.y, p.z);
+      p.mesh.children.forEach(ch => {
+        if (ch.userData.segIdx) ch.position.x = Math.sin(p.phase - ch.userData.segIdx * 0.65) * 0.75;
+        if (ch.userData.elecRing) ch.rotation.z += dt * 4;
+      });
+      if (p.z > 32 || p.z < -390) {
+        scene.remove(p.mesh);
+        predators.splice(i, 1);
+      }
+    }
+
+    // --- Update Gentle Giants ---
+    for (let i = giants.length - 1; i >= 0; i--) {
+      const g = giants[i];
+      if (g.retreating) {
+        g.z -= 65 * dt;
+      } else {
+        g.x += g.vx * dt;
+        g.z += sub.speed * 0.72 * dt;
+        if (!g.hit && Math.abs(g.z) < 11 && Math.hypot(g.x - sub.x, g.y - sub.y) < g.radius + 2.5) {
+          g.hit = true;
+          applyDamage(g.dmg, 'hull');
+        }
+      }
+      g.mesh.position.set(g.x, g.y, g.z);
+      if (g.z > 40 || g.z < -380 || Math.abs(g.x - sub.x) > 170) {
+        scene.remove(g.mesh);
+        giants.splice(i, 1);
+      }
+    }
+
+    // --- Update Rocks with Continuous Swept Collision ---
+    for (let i = rocks.length - 1; i >= 0; i--) {
+      const r = rocks[i];
+      r.px = r.x; r.py = r.y; r.pz = r.z;
+      if (r.retreating) {
+        r.z -= 75 * dt;
+      } else {
+        r.x += r.vx * dt;
+        r.y += r.vy * dt;
+        r.z += (r.vz + sub.speed) * dt;
+        r.mesh.rotation.x += r.rx * dt;
+        r.mesh.rotation.y += r.ry * dt;
+
+        const d = distPointToSegment3D(sub.x, sub.y, 0, r.px, r.py, r.pz, r.x, r.y, r.z);
+        if (!r.hit && d < r.radius + 4.4) {
+          r.hit = true;
+          applyDamage(r.dmg, r.isBoulder ? 'hull' : 'bow');
+          spawnRockDebris(r.x, r.y, Math.min(r.z, -5), r.isBoulder ? 10 : 5);
+          sub.vx += clamp((sub.x - r.x) * 3.5, -24, 24);
+          scene.remove(r.mesh);
+          rocks.splice(i, 1);
+          continue;
+        } else if (r.isBoulder && !r.dodged && r.z > 8 && Math.hypot(r.x - sub.x, r.y - sub.y) < 14) {
+          r.dodged = true;
+          sub.bonusScore += 150;
+        }
+      }
+      r.mesh.position.set(r.x, r.y, r.z);
+      if (r.z > 30 || r.z < -350 || Math.abs(r.x - sub.x) > 150) {
+        scene.remove(r.mesh);
+        rocks.splice(i, 1);
+      }
+    }
+
+    // --- Update Debris ---
+    for (let i = debrisList.length - 1; i >= 0; i--) {
+      const d = debrisList[i];
+      d.life -= dt;
+      d.mesh.position.x += d.vx * dt;
+      d.mesh.position.y += d.vy * dt;
+      d.mesh.position.z += d.vz * dt;
+      d.mesh.rotation.x += 4 * dt;
+      d.mesh.scale.setScalar(Math.max(0.01, d.life));
+      if (d.life <= 0) {
+        scene.remove(d.mesh);
+        debrisList.splice(i, 1);
+      }
+    }
+
+    // --- Update Fish Currents ---
+    for (let i = fishCurrents.length - 1; i >= 0; i--) {
+      const fc = fishCurrents[i];
+      if (fc.retreating) fc.z -= 75 * dt;
+      else fc.z += (sub.speed + 14) * dt;
+      fc.ribbon.position.set(fc.x, fc.y, fc.z);
+
+      for (let j = 0; j < fc.items.length; j++) {
+        const it = fc.items[j];
+        it.oz += it.sp * dt;
+        if (it.oz > 34) it.oz = -34;
+        dummyObj.position.set(
+          fc.x + it.ox + Math.sin(now * 0.005 + it.ph) * 1.1,
+          fc.y + it.oy + Math.cos(now * 0.004 + it.ph) * 0.8,
+          fc.z + it.oz
+        );
+        dummyObj.rotation.set(0, Math.sin(now * 0.012 + it.ph) * 0.22, 0);
+        dummyObj.updateMatrix();
+        fc.mesh.setMatrixAt(j, dummyObj.matrix);
+      }
+      fc.mesh.instanceMatrix.needsUpdate = true;
+
+      if (!fc.retreating && Math.abs(fc.z) < 35 && Math.hypot(fc.x - sub.x, fc.y - sub.y) < 9.5) {
+        fc.hitAny = true;
+        fc.tick -= dt;
+        if (fc.tick <= 0) {
+          fc.tick = 0.35;
+          applyDamage(fc.dmg);
+          showToast(`🐟 ${fc.name}! Уходи из потока!`, 1200);
+        }
+      } else if (!fc.retreating && !fc.hitAny && !fc.dodged && fc.z > 38 && Math.hypot(fc.x - sub.x, fc.y - sub.y) < 22) {
+        fc.dodged = true;
+        sub.bonusScore += 180;
+        showToast('🌊 Уклонение от рыбного течения! +180');
+      }
+
+      if (fc.z > 65 || fc.z < -360) {
+        scene.remove(fc.mesh);
+        scene.remove(fc.ribbon);
+        fishCurrents.splice(i, 1);
+      }
+    }
+
+    // --- Update Floating Algae ---
+    for (let i = floatingAlgae.length - 1; i >= 0; i--) {
+      const a = floatingAlgae[i];
+      if (a.retreating) a.z -= 70 * dt;
+      else a.z += sub.speed * dt;
+      a.mesh.position.set(a.x, a.y + Math.sin(now * 0.002 + i) * 0.6, a.z);
+      a.mesh.rotation.y += 0.7 * dt;
+      if (!a.retreating && !a.hit && Math.abs(a.z) < 5.5 && Math.hypot(a.x - sub.x, a.y - sub.y) < 6.2) {
+        a.hit = true;
+        addFullScreenAlgae();
+        scene.remove(a.mesh);
+        floatingAlgae.splice(i, 1);
+        continue;
+      }
+      if (a.z > 24 || a.z < -310) {
+        scene.remove(a.mesh);
+        floatingAlgae.splice(i, 1);
+      }
+    }
+
+    // --- Update Parasites (Crabs & Worms) ---
+    let latchedCount = 0;
+    const sides = new Set();
+    for (let i = parasites.length - 1; i >= 0; i--) {
+      const p = parasites[i];
+      p.phase += dt * 6.5;
+      sides.add(p.sideName);
+
+      if (!p.latched) {
+        p.dist -= p.speed * dt;
+        p.x = sub.x - Math.sin(p.ang) * p.dist + Math.sin(p.phase) * 1.4;
+        p.y = lerp(p.y, sub.y + p.latchY, dt * 1.4);
+        p.z = -Math.cos(p.ang) * p.dist;
+        if (p.dist <= 7.8) {
+          p.latched = true;
+          Sound.splat();
+          showToast(`🦀 ${p.kind === 'crab' ? 'Краб' : 'Червь'} присосался (${p.sideName})! Сбивай из пушек!`, 1800);
+        }
+      } else {
+        latchedCount++;
+        p.x = sub.x + p.latchX + Math.sin(p.phase * 2) * 0.2;
+        p.y = sub.y + p.latchY + Math.cos(p.phase * 2) * 0.2;
+        p.z = p.latchZ;
+        applyDamage(3.2 * dt, 'hull', true);
+      }
+      p.mesh.position.set(p.x, p.y, p.z);
+      p.mesh.lookAt(sub.x, sub.y, 0);
+      p.mesh.children.forEach(ch => {
+        if (ch.userData.segIdx) ch.position.x = Math.sin(p.phase - ch.userData.segIdx * 0.7) * 0.35;
+      });
+    }
+
+    if (gameState === 'PARASITE_STOP' || gameState === 'ABANDONED_COMBAT') {
+      if (parasites.length > 0) {
+        const sideText = Array.from(sides).join(' / ');
+        $('parasite-banner').textContent = `⚠ ПАРАЗИТОВ: ${parasites.length} (${sideText})` + (latchedCount > 0 ? ` • ПРИСОСАЛОСЬ: ${latchedCount}!` : ' • СТРЕЛЯЙ!');
+      } else {
+        // Wave cleared!
+        $('parasite-banner').style.display = 'none';
+        $('alert-vignette').style.opacity = '0';
+        $('lock-box').style.display = 'none';
+        Sound.success();
+
+        if (gameState === 'ABANDONED_COMBAT') {
+          // PHASE 2 of Abandoned Station: NOW open service terminal!
+          gameState = 'ABANDONED_SERVICE';
+          input.firing = false;
+          $('modal-layer').style.display = 'flex';
+          $('abandoned-prompt-card').style.display = 'none';
+          $('abandoned-service-card').style.display = 'block';
+        } else {
+          gameState = 'VOYAGE';
+          sub.safeCooldown = 4.0;
+          $('status-banner').style.display = 'block';
+          returnToHelmTimer = 1.25;
+        }
+      }
+    }
+
+    // --- Update Plasma Bolts ---
+    for (let i = bolts.length - 1; i >= 0; i--) {
+      const b = bolts[i];
+      b.life -= dt;
+      if (b.homingTarget && parasites.includes(b.homingTarget)) {
+        const t = b.homingTarget;
+        const desired = new THREE.Vector3(t.x - b.x, t.y - b.y, t.z - b.z).normalize().multiplyScalar(170);
+        b.vx = lerp(b.vx, desired.x, dt * 10);
+        b.vy = lerp(b.vy, desired.y, dt * 10);
+        b.vz = lerp(b.vz, desired.z, dt * 10);
+      }
+      const px = b.x, py = b.y, pz = b.z;
+      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+      b.mesh.position.set(b.x, b.y, b.z);
+
+      let hit = false;
+      for (let j = parasites.length - 1; j >= 0; j--) {
+        const p = parasites[j];
+        if (distPointToSegment3D(p.x, p.y, p.z, px, py, pz, b.x, b.y, b.z) < 4.3) {
+          p.hp -= b.dmg;
+          hit = true;
+          if (p.hp <= 0) {
+            Sound.killParasite();
+            spawnRockDebris(p.x, p.y, p.z, 5);
+            scene.remove(p.mesh);
+            parasites.splice(j, 1);
+            sub.bonusScore += 90;
+          } else {
+            Sound.hitParasite();
+          }
+          break;
+        }
+      }
+      if (hit || b.life <= 0) {
+        scene.remove(b.mesh);
+        bolts.splice(i, 1);
+      }
+    }
+
+    // --- Update Ambient Fish Schools & Water Snow ---
+    fishSchools.forEach(s => {
+      s.z += (sub.speed * 0.7 + 4) * dt;
+      s.x += s.vx * dt;
+      if (s.z > 25) { s.z = -rand(220, 290); s.x = sub.x + rand(-65, 65); s.y = sub.y + rand(-24, 24); }
+      for (let i = 0; i < s.offsets.length; i++) {
+        const o = s.offsets[i];
+        dummyObj.position.set(s.x + o.x, s.y + o.y + Math.sin(now * 0.004 + o.ph) * 0.5, s.z + o.z);
+        dummyObj.rotation.set(0, Math.atan2(s.vx, 12) + Math.sin(now * 0.01 + o.ph) * 0.2, 0);
+        dummyObj.updateMatrix();
+        s.mesh.setMatrixAt(i, dummyObj.matrix);
+      }
+      s.mesh.instanceMatrix.needsUpdate = true;
+    });
+
+    if (snowPoints) {
+      const pos = snowPoints.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        let z = pos.getZ(i) + sub.speed * dt;
+        if (z > 20) {
+          z = -220;
+          pos.setX(i, sub.x + rand(-95, 95));
+          pos.setY(i, sub.y + rand(-55, 55));
+        }
+        pos.setZ(i, z);
+      }
+      pos.needsUpdate = true;
+    }
+
+    // Blink abandoned beacons
+    if (abandonedStationGroup && abandonedStationGroup.visible) {
+      const blink = Math.sin(now * 0.008) > 0;
+      abandonedStationGroup.children.forEach(ch => {
+        if (ch.userData.beacon) ch.visible = blink;
+      });
+    }
+
+    // --- Camera & Cockpit Pose ---
+    sub.shake = Math.max(0, sub.shake - dt * 2.8);
+    const sx = (Math.random() - 0.5) * sub.shake;
+    const sy = (Math.random() - 0.5) * sub.shake;
+
+    camera.position.set(sub.x + sx, sub.y + sy, 0);
+    if (turret.active) {
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(turret.pitch, turret.yaw, 0);
+      cockpitGroup.visible = false;
+      turretGroup.visible = true;
+    } else {
+      sub.roll = lerp(sub.roll, -sub.vx * 0.009, dt * 6);
+      sub.pitch = lerp(sub.pitch, sub.vy * 0.008, dt * 6);
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(sub.pitch, 0, sub.roll);
+      cockpitGroup.visible = true;
+      turretGroup.visible = false;
+      if (wheelMesh) wheelMesh.rotation.z = lerp(wheelMesh.rotation.z, -ix * 0.9, dt * 8);
+    }
+
+    updateHUD();
+    drawSonar(dt);
+    renderer.render(scene, camera);
+  }
+
+  /* =========================================================================
+     13. BOOTSTRAP
+     ========================================================================= */
+  function tryBootThree(attemptsLeft) {
+    if (typeof THREE !== 'undefined') {
+      initThreeJS();
+    } else if (attemptsLeft > 0) {
+      setTimeout(() => tryBootThree(attemptsLeft - 1), 250);
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    loadSave();
+    bindUIEvents();
+    renderMenuUI();
+    tryBootThree(20);
+    requestAnimationFrame(tick);
+  });
+})();
+</script>
+</body>
+</html>
